@@ -126,3 +126,12 @@ The relay SHALL allow at most one confirmed reset per live room, shared among al
 - **WHEN** the original duration is 120 minutes
 - **THEN** the control is disabled and even a direct request cannot extend the two-hour limit
 
+### Requirement: Encrypted image messages
+The composer SHALL accept pasted or selected static PNG, JPEG, and WebP files and show a removable local preview. On send, the normalized image SHALL use the existing encrypted transport, transient memory and erasure behavior.
+#### Scenario: Paste and send
+- **WHEN** a participant pastes a supported image and confirms send
+- **THEN** only room participants receive the image as an encrypted message
+#### Scenario: Discard or erase
+- **WHEN** a participant cancels a preview or erases a sent image
+- **THEN** the corresponding image disappears from the relevant client views
+
