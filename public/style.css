@@ -6,14 +6,16 @@
 }
 :root {
   color-scheme: dark;
-  --lime: #c4fa74;
-  --line: #303431;
-  --dim: #abb2ac;
+  --accent: #a1c6b9;
+  --action: #33564e;
+  --action-text: #edf8f5;
+  --line: #313c3d;
+  --dim: #a6b3b3;
 }
 body {
   background:
-    radial-gradient(ellipse at 50% 22%, #19221c, transparent 56%), #0c0f0e;
-  color: #f3f6f1;
+    radial-gradient(ellipse at 50% 22%, #121b1b, transparent 56%), #090c0e;
+  color: #e8efee;
   margin: auto;
   padding: 0 20px;
   font:
@@ -46,7 +48,7 @@ strong span,
 svg,
 a,
 #timer {
-  color: var(--lime);
+  color: var(--accent);
 }
 button,
 input,
@@ -61,7 +63,7 @@ a {
 }
 button:hover,
 a {
-  background: #252b26;
+  background: #232d2e;
 }
 button:disabled {
   opacity: 0.55;
@@ -74,14 +76,14 @@ small {
   font-size: 14px;
 }
 .primary {
-  background: var(--lime);
+  background: var(--action);
   font-weight: 700;
-  color: #142109;
+  color: var(--action-text);
   padding: 13px 20px;
   white-space: nowrap;
 }
 .primary:hover {
-  background: #dbffa3;
+  background: #426a60;
 }
 #home,
 #end {
@@ -93,7 +95,7 @@ small {
   margin: auto;
   border-radius: 50%;
   background: repeating-conic-gradient(
-    var(--lime) 0deg 1deg,
+    var(--accent) 0deg 1deg,
     transparent 1deg 6deg
   );
   padding: 9px;
@@ -103,13 +105,13 @@ small {
 .dial div {
   height: 100%;
   border-radius: 100%;
-  background: #151d17;
+  background: #111a1a;
   display: grid;
   align-content: center;
 }
 .dial small,
 dialog small {
-  color: var(--lime);
+  color: var(--accent);
   letter-spacing: 2px;
   font: 11px monospace;
 }
@@ -128,12 +130,12 @@ p {
 input {
   min-width: 0;
   width: 100%;
-  background: #1c211e;
+  background: #181f21;
   border: 1px solid var(--line);
   cursor: text;
 }
 input:focus {
-  outline: 1px solid var(--lime);
+  outline: 1px solid var(--accent);
 }
 #login {
   margin: 30px auto 18px;
@@ -149,7 +151,7 @@ input:focus {
   padding: 10px 0;
 }
 #copy {
-  background: #242b25;
+  background: #222c2d;
   font-size: 14px;
 }
 #members {
@@ -164,7 +166,7 @@ input:focus {
 }
 #members span:before {
   content: "• ";
-  color: var(--lime);
+  color: var(--accent);
 }
 #messages {
   flex: 1;
@@ -178,7 +180,7 @@ article {
 article div {
   max-width: 85%;
   width: fit-content;
-  background: #252c27;
+  background: #20282b;
   padding: 9px 15px;
   border-radius: 4px 17px 17px;
   white-space: pre-wrap;
@@ -187,14 +189,14 @@ article div {
   text-align: right;
 }
 .mine div {
-  background: #344729;
+  background: #29473f;
   margin-left: auto;
   border-radius: 17px 4px 17px 17px;
   text-align: left;
 }
 .red,
 #timer.red {
-  color: #ff867c;
+  color: #ee948c;
 }
 #status {
   text-align: center;
@@ -204,7 +206,7 @@ article div {
 }
 dialog {
   color: inherit;
-  background: #171c19;
+  background: #151b1e;
   max-width: min(94vw, 480px);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -230,16 +232,13 @@ dialog button.primary {
   #login button {
     width: 100%;
   }
-  #timer {
-    font-size: 23px;
-  }
 }
 #duration {
   border: 0;
   padding: 4px;
   margin: 0;
   min-width: 0;
-  background: #1c211e;
+  background: #181f21;
   border-radius: 14px;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -271,8 +270,8 @@ dialog button.primary {
   white-space: nowrap;
 }
 #duration input:checked + span {
-  background: var(--lime);
-  color: #142109;
+  background: var(--action);
+  color: var(--action-text);
   font-weight: 700;
 }
 #duration input:focus-visible + span {
@@ -307,7 +306,7 @@ dialog button.primary {
   margin: 5px 0 16px;
 }
 #info summary {
-  color: var(--lime);
+  color: var(--accent);
   cursor: pointer;
   margin-bottom: 16px;
 }
@@ -316,8 +315,8 @@ dialog button.primary {
 }
 #home.guest {
   width: min(100%, 430px);
-  background: linear-gradient(165deg, #1b261e, #121714 60%);
-  border: 1px solid #354339;
+  background: linear-gradient(165deg, #192524, #101617 60%);
+  border: 1px solid #31423f;
   border-radius: 26px;
   padding: clamp(20px, 5vw, 36px);
   box-shadow: 0 18px 60px #0003;
@@ -337,7 +336,7 @@ dialog button.primary {
   text-align: left;
 }
 .guest #nick {
-  background: #0d120f;
+  background: #0b1112;
   padding: 14px;
 }
 .guest #enter {
@@ -355,7 +354,7 @@ footer button {
   padding-inline: 6px;
 }
 #erase {
-  color: var(--lime);
+  color: var(--accent);
 }
 #erase:disabled {
   cursor: default;
@@ -368,7 +367,7 @@ footer button {
   margin-top: 0;
 }
 #erase-confirm {
-  background: #ff867c18;
+  background: #ee948c18;
 }
 .dissolve {
   display: flex;
@@ -382,8 +381,8 @@ footer button {
   border-radius: 5px;
   background: linear-gradient(
     transparent,
-    var(--lime) 38%,
-    #7fba80 68%,
+    var(--accent) 38%,
+    #5b9484 68%,
     transparent
   );
   animation: melt 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
@@ -422,6 +421,96 @@ footer button {
 }
 @media (hover: hover) and (pointer: fine) {
   #erase:not(:disabled):hover {
-    background: #c4fa7412;
+    background: #a1c6b916;
+  }
+}
+#why {
+  position: relative;
+  background: #172421;
+  border: 1px solid #426158;
+  border-radius: 24px;
+  min-height: 44px;
+  padding: 9px 13px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #d0e5de;
+}
+#why svg {
+  position: relative;
+}
+#why::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  transform: translateY(-50%);
+  background: radial-gradient(circle, #88bba0a0, transparent 70%);
+  animation: breathe 4s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.16;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #why::before {
+    animation: none;
+    opacity: 0.32;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  #why:hover {
+    background: #233630;
+    border-color: #709688;
+  }
+}
+#why:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.countdown {
+  font-size: 15px;
+  color: var(--dim);
+}
+.countdown span {
+  white-space: nowrap;
+}
+#timer {
+  font-size: clamp(20px, 4vw, 30px);
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+#copy {
+  white-space: nowrap;
+}
+@media (max-width: 590px) {
+  .countdown {
+    font-size: 13px;
+  }
+  .countdown span {
+    display: block;
+  }
+}
+@media (max-width: 360px) {
+  #copy {
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+  #timer {
+    font-size: 18px;
+  }
+  .countdown {
+    font-size: 12px;
+  }
+}
+@media (max-width: 309px) {
+  .bar {
+    flex-wrap: wrap;
   }
 }

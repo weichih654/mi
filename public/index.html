@@ -36,8 +36,8 @@
             <path
               d="M22 34h-9m17-11-7-7m108 39h11m-16 13 8 7M113 6v12m-6-6h12"
             />
-            <rect x="33" y="36" width="90" height="58" rx="10" fill="#223126" />
-            <path d="m36 40 39-28q3-2 6 0l39 28-42 31Z" fill="#384b37" />
+            <rect x="33" y="36" width="90" height="58" rx="10" fill="#1d302e" />
+            <path d="m36 40 39-28q3-2 6 0l39 28-42 31Z" fill="#344943" />
           </g>
           <rect
             x="47"
@@ -47,14 +47,14 @@
             rx="7"
             fill="currentColor"
           />
-          <g fill="#263221">
+          <g fill="#172824">
             <circle cx="66" cy="46" r="3" />
             <circle cx="78" cy="46" r="3" />
             <circle cx="90" cy="46" r="3" />
           </g>
           <path
             d="M34 43 78 71l44-28v40q0 10-10 10H44q-10 0-10-10Z"
-            fill="#223126"
+            fill="#1d302e"
           />
           <path
             d="m34 42 39 26q5 4 10 0l39-26M37 90l31-24m51 24L88 66"
@@ -111,7 +111,11 @@
     </main>
     <main id="chat" hidden>
       <section class="bar">
-        <time id="timer">02:00:00</time><button id="copy">複製邀請連結</button>
+        <div class="countdown">
+          <span>本聊天室將在</span>
+          <span><time id="timer">02:00:00</time> 後自動銷毀…</span>
+        </div>
+        <button id="copy">複製邀請連結</button>
       </section>
       <div id="members"></div>
       <div id="messages" role="log"></div>

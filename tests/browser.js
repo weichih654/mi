@@ -4,7 +4,7 @@ const base = process.env.SITE || "http://localhost:8080";
 const browser = await chromium.launch({ channel: "chrome" });
 const frames = [],
   errors = [];
-async function open(url, name, mobile = false) {
+async function open(url, name, mobile = false, expired = false) {
   const p = await browser.newPage({
     ignoreHTTPSErrors: true,
     viewport: mobile
@@ -15,7 +15,33 @@ async function open(url, name, mobile = false) {
   p.setDefaultTimeout(7000);
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("websocket", (ws) => ws.on("framesent", (e) => frames.push(e.payload)));
+  if (!mobile) await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(url);
+  assert.ok(
+    await p.evaluate(() => {
+      const color = getComputedStyle(
+        document.querySelector("#enter"),
+      ).backgroundColor;
+      return Math.max(...color.match(/\d+/g).map(Number)) < 150;
+    }),
+  );
+  async function checkSecurityButton() {
+    assert.ok(
+      await p.locator("#why").evaluate((el) => {
+        const style = getComputedStyle(el);
+        const glow = getComputedStyle(el, "::before");
+        return (
+          (matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? glow.animationName === "none"
+            : glow.animationName === "breathe") &&
+          parseFloat(style.borderTopWidth) > 0 &&
+          style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+          el.offsetHeight >= 44
+        );
+      }),
+    );
+  }
+  await checkSecurityButton();
   if (url === base) {
     assert.equal(await p.locator("[name=minutes]:checked").count(), 1);
     assert.equal(await p.inputValue("[name=minutes]:checked"), "120");
@@ -53,6 +79,21 @@ async function open(url, name, mobile = false) {
     });
   await p.fill("#nick", name);
   await p.click("#enter");
+  if (!expired) {
+    await p.waitForSelector("#chat");
+    await checkSecurityButton();
+    const caption = await p.locator(".bar").innerText();
+    assert.match(caption, /本聊天室將在\s*\d{2}:\d{2}:\d{2}\s*後自動銷毀…/);
+    assert.ok(
+      await p.evaluate(() => {
+        const label = document
+          .querySelector(".countdown")
+          .getBoundingClientRect();
+        const copy = document.querySelector("#copy").getBoundingClientRect();
+        return label.right <= copy.left && copy.right <= innerWidth;
+      }),
+    );
+  }
   return p;
 }
 try {
@@ -197,7 +238,7 @@ try {
   await c.waitForSelector("#end");
   await b.waitForSelector("#end");
   assert.equal(await b.locator("#messages").innerText(), "");
-  const d = await open(url, "測試丁");
+  const d = await open(url, "測試丁", false, true);
   await d.waitForSelector("#end");
   assert.deepEqual(errors, []);
   console.log(
