@@ -22,6 +22,19 @@ async function open(url, name, mobile = false, expired = false) {
     assert.equal(await p.title(), "MI");
   }
   await checkBrand();
+  const terminalTheme = await p.evaluate(() => {
+    const style = getComputedStyle(document.body);
+    return (
+      style.backgroundColor === "rgb(8, 13, 22)" &&
+      style.color === "rgb(213, 226, 242)" &&
+      style.fontFamily.includes("monospace")
+    );
+  });
+  assert.ok(
+    terminalTheme,
+    "The MI terminal theme should apply to all entry points",
+  );
+
   assert.ok(
     await p.evaluate(() => {
       const color = getComputedStyle(
@@ -171,6 +184,55 @@ try {
     assert.match(await p.innerText("#timer"), /^00:0(5:00|4:[0-5]\d)$/);
   await say(a, "<script>secret-甲</script>");
   await see(b, "<script>secret-甲</script>");
+  const mask = b.getByRole("checkbox", { name: "遮蔽訊息" });
+  const earlier = b.getByText("<script>secret-甲</script>", { exact: true });
+  const messageContent = (p) => p.locator("#messages .message-content");
+  const priorContent = b
+    .locator(".message-content")
+    .filter({ hasText: "secret-甲" });
+  const bubble = earlier.locator("xpath=..");
+  const originalSize = await bubble.boundingBox();
+  await mask.check({ timeout: 2500 });
+  await priorContent.waitFor({ state: "hidden" });
+  const maskedSize = await bubble.boundingBox();
+  assert.equal(maskedSize?.height, originalSize?.height);
+  await see(a, "<script>secret-甲</script>");
+  const firstSentAt = Date.now();
+  await say(a, "mask-first");
+  const first = messageContent(b).filter({ hasText: "mask-first" });
+  await first.waitFor();
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  await say(a, "mask-second");
+  const second = messageContent(b).filter({ hasText: "mask-second" });
+  await second.waitFor();
+  assert.equal(await first.isVisible(), true);
+  assert.equal(await second.isVisible(), true);
+  await first.locator("xpath=..").evaluate(
+    (bubble) =>
+      new Promise((resolve) => {
+        if (bubble.classList.contains("masked")) return resolve();
+        const observer = new MutationObserver(() => {
+          if (!bubble.classList.contains("masked")) return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(bubble, {
+          attributes: true,
+          attributeFilter: ["class"],
+        });
+      }),
+  );
+  assert.ok(Date.now() - firstSentAt >= 2900);
+  assert.equal(await first.evaluate((el) => el.inert), true);
+  assert.equal(await second.evaluate((el) => el.inert), false);
+  await mask.uncheck();
+  await first.waitFor();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  assert.equal(await second.isVisible(), true);
+  await mask.check();
+  await second.waitFor({ state: "hidden" });
+  await mask.uncheck();
+
   await a.click("#reset");
   const cancelReset = a.getByRole("button", { name: "取消", exact: true });
   const originalViewport = a.viewportSize();
@@ -249,11 +311,25 @@ try {
   await a.waitForSelector("#image-preview img");
   assert.equal(await b.locator("#messages img").count(), 0);
   await a.fill("#text", "另外保留的文字");
+  await b.emulateMedia({ reducedMotion: "reduce" });
+  await mask.check();
   await a.click("#send");
   await b.waitForFunction(
     () => document.querySelector("#messages img")?.naturalWidth === 24,
   );
+  const maskedImage = b.locator("#messages img");
+  assert.equal(await maskedImage.isVisible(), true);
   assert.equal(await a.innerText("#text"), "另外保留的文字");
+  await maskedImage.waitFor({ state: "hidden" });
+  assert.equal(
+    await maskedImage.evaluate(
+      (img) => getComputedStyle(img.parentElement).transitionDuration,
+    ),
+    "0s",
+  );
+  assert.equal(await a.locator("#messages img").isVisible(), true);
+  await mask.uncheck();
+  await b.locator("#messages img").waitFor();
   assert.ok(!frames.some((f) => f.includes("data:image/")));
   await a.fill("#text", "草稿");
   await a.click("#erase");
