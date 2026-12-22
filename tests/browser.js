@@ -264,7 +264,27 @@ try {
   await see(a, "secret-丙");
   await say(a, "secret-after");
   await see(b, "secret-after");
-  await twin.click("#leave");
+  await twin.locator("#image-file").setInputFiles({
+    name: "departing.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(previewSrc.split(",")[1], "base64"),
+  });
+  await twin.waitForSelector("#image-preview img");
+  await twin.click("#send");
+  await b.waitForSelector("#messages img");
+  await twin.fill("#text", "離開前最後一則");
+  await twin.evaluate(() => {
+    document.querySelector("#compose").requestSubmit();
+    document.querySelector("#leave").click();
+  });
+  await twin.waitForSelector("#end");
+  await b.getByText("同名保留", { exact: true }).waitFor({ state: "detached" });
+  await b
+    .getByText("離開前最後一則", { exact: true })
+    .waitFor({ state: "detached" });
+  await b.locator("#messages img").waitFor({ state: "detached" });
+  await see(b, "secret-after");
+  await see(b, "secret-丙");
   await a.evaluate(() => window.dispatchEvent(new Event("offline")));
   await a.waitForSelector("#chat");
   assert.equal(await a.isDisabled("#reset"), true);
@@ -272,11 +292,32 @@ try {
   await b
     .getByText("secret-after", { exact: true })
     .waitFor({ state: "detached" });
-  await see(b, "同名保留");
+  await see(b, "secret-丙");
   assert.ok(
     !frames.some((f) => f.includes("eraseMine") || f.includes("同名保留")),
   );
+  await say(a, "確認失敗後可重試");
+  await see(b, "確認失敗後可重試");
+  await a.waitForSelector("#erase:enabled");
+  await a.evaluate(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (payload) {
+      if (JSON.parse(payload).t === "data") {
+        WebSocket.prototype.send = send;
+        return;
+      }
+      return send.call(this, payload);
+    };
+  });
   await a.click("#leave");
+  await see(a, "尚未確認發言已清除，請再按一次離開房間");
+  assert.equal(await a.isVisible("#chat"), true);
+  await see(b, "確認失敗後可重試");
+  await a.click("#leave");
+  await a.waitForSelector("#end");
+  await b
+    .getByText("確認失敗後可重試", { exact: true })
+    .waitFor({ state: "detached" });
   await b
     .locator("#members")
     .getByText("測試甲")

@@ -7,10 +7,22 @@ const pending = new Map();
 let imageDraft;
 let preparingImage = false;
 let currentBatch, erasing, notice;
+let leaving = false;
 const previous = new Set();
 function refreshErase() {
-  $("erase").disabled =
-    !previous.size || pending.size > 0 || !!erasing || $("send").disabled;
+  const ready =
+    !pending.size &&
+    !erasing &&
+    !$("send").disabled &&
+    socket?.readyState === 1 &&
+    mls?.ready &&
+    rev === latest;
+  $("erase").disabled = !ready || !previous.size || leaving;
+  $("leave").disabled = leaving;
+  $("leave").textContent = leaving ? "正在清除發言…" : "離開房間";
+  if (!leaving || !ready) return;
+  if (previous.size) requestErase();
+  else finish("已離開房間");
 }
 function notifyErase(text) {
   clearTimeout(notice);
@@ -23,22 +35,24 @@ function completeErase(id, accepted) {
   if (id !== erasing || stopped) return;
   erasing = null;
   if (accepted) {
+    if (leaving) return finish("已離開房間");
     previous.clear();
     dissolve([...$("messages").querySelectorAll("article.mine")]);
     notifyErase("已清除我的發言，並通知在線成員");
-  } else notifyErase("未確認銷毀，請重試");
+  } else {
+    notifyErase(
+      leaving ? "尚未確認發言已清除，請再按一次離開房間" : "未確認銷毀，請重試",
+    );
+    leaving = false;
+  }
   refreshErase();
 }
 $("erase").onclick = () => $("erase-dialog").showModal();
 $("erase-confirm").onclick = () => {
   $("erase-dialog").close();
-  if (
-    $("erase").disabled ||
-    socket?.readyState !== 1 ||
-    !mls?.ready ||
-    rev !== latest
-  )
-    return;
+  if (!$("erase").disabled) requestErase();
+};
+function requestErase() {
   const id = ++seq,
     at = rev;
   erasing = id;
@@ -50,7 +64,7 @@ $("erase-confirm").onclick = () => {
       return completeErase(id, false);
     await mls.write({ name: nick, eraseMine: [...previous] }, id);
   });
-};
+}
 let latest,
   seq = 0,
   validating = false;
@@ -116,7 +130,12 @@ $("confirm").onclick = () => {
   show("正在銷毀…");
   setTimeout(() => finish("未收到銷毀確認"), 5000);
 };
-$("leave").onclick = () => finish("已離開房間");
+$("leave").onclick = () => {
+  if (leaving || stopped) return;
+  if (!previous.size && !pending.size) return finish("已離開房間");
+  leaving = true;
+  refreshErase();
+};
 $("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(
@@ -465,6 +484,7 @@ $("compose").onsubmit = (e) => {
   e.preventDefault();
   const text = $("text").value.trim();
   if (
+    leaving ||
     (!text && !imageDraft) ||
     preparingImage ||
     $("send").disabled ||
