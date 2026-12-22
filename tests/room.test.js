@@ -103,3 +103,98 @@ for (const minutes of [0, -1, 5.5, "15", null, 121, {}, [5], true, 10]) {
     assert.equal((await enter({ t: "create", proof, minutes })).reply, null);
   });
 }
+function eventOf(c, type) {
+  return new Promise((resolve, reject) => {
+    const wait = setTimeout(() => {
+      c.off("message", onMessage);
+      reject(Error("No " + type));
+    }, 1200);
+    function onMessage(v) {
+      const msg = JSON.parse(v);
+      if (msg.t !== type) return;
+      clearTimeout(wait);
+      c.off("message", onMessage);
+      resolve(msg);
+    }
+    c.on("message", onMessage);
+  });
+}
+test("guest resets original duration once and late join cannot reset again", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const a = await enter({ t: "create", proof, minutes: 5 });
+  const b = await enter(a.join);
+  advance(299999);
+  const receipt = Promise.all([a, b].map((p) => eventOf(p.c, "reset")));
+  b.c.send(JSON.stringify({ t: "reset", minutes: 120 }));
+  for (const msg of await receipt) {
+    assert.equal(msg.resetUsed, true);
+    assert.equal(msg.left, 300000);
+    assert.equal(msg.minutes, 5);
+  }
+  advance(20000);
+  const late = await enter(a.join);
+  assert.equal(late.reply.resetUsed, true);
+  assert.equal(late.reply.left, 280000);
+  const ping = eventOf(late.c, "pong");
+  late.c.send(JSON.stringify({ t: "reset" }));
+  late.c.send(JSON.stringify({ t: "ping" }));
+  assert.equal((await ping).left, 280000);
+  advance(280000);
+  assert.equal((await enter(a.join)).reply, null);
+});
+test("concurrent resets broadcast only once", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const a = await enter({ t: "create", proof, minutes: 15 });
+  const b = await enter(a.join);
+  let count = 0;
+  a.c.on("message", (v) => {
+    if (JSON.parse(v).t === "reset") count++;
+  });
+  advance(10000);
+  const barrier = [a, b].map((p) => {
+    const pong = eventOf(p.c, "pong");
+    p.c.send(JSON.stringify({ t: "reset" }));
+    p.c.send(JSON.stringify({ t: "ping" }));
+    return pong;
+  });
+  for (const msg of await Promise.all(barrier))
+    assert.equal(msg.resetUsed, true);
+  const done = eventOf(a.c, "pong");
+  a.c.send(JSON.stringify({ t: "ping" }));
+  await done;
+  assert.equal(count, 1);
+});
+test("reset cannot bypass empty-room expiry", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const a = await enter({ t: "create", proof, minutes: 5 });
+  advance(3000);
+  const received = eventOf(a.c, "reset");
+  a.c.send(JSON.stringify({ t: "reset" }));
+  await received;
+  a.c.close();
+  await once(a.c, "close");
+  await new Promise((r) => setTimeout(r, 20));
+  advance(60000);
+  assert.equal((await enter(a.join)).reply, null);
+});
+test("two-hour rooms cannot exceed the original maximum", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const a = await enter();
+  advance(7199999);
+  const pong = eventOf(a.c, "pong");
+  a.c.send(JSON.stringify({ t: "reset" }));
+  a.c.send(JSON.stringify({ t: "ping" }));
+  assert.equal((await pong).canReset, false);
+  advance(1);
+  assert.equal((await enter(a.join)).reply, null);
+});
+test("expiry wins over a last instant reset", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const a = await enter({ t: "create", proof, minutes: 5 });
+  assert.equal(a.reply.canReset, true);
+  advance(300000);
+  const closed = once(a.c, "close");
+  a.c.send(JSON.stringify({ t: "reset" }));
+  assert.equal((await closed)[0], 4000);
+  assert.equal((await enter(a.join)).reply, null);
+});

@@ -71,12 +71,35 @@ let stopped = false,
 const left = () => Math.min(deadline - Date.now(), mono - performance.now());
 const formatTime = (ms) =>
   new Date(Math.ceil(ms / 1000) * 1000).toISOString().slice(11, 19);
-function sync(ms) {
-  $("timer").textContent = formatTime(ms);
+let resetUsed = false;
+function sync(msg) {
+  const { left: ms, minutes, canReset } = msg;
+  if (resetUsed && !msg.resetUsed) return;
+  if (!resetUsed && msg.resetUsed) {
+    resetUsed = true;
+    deadline = mono = Infinity;
+    $("reset-dialog").close();
+    if (msg.t === "reset") line("全房已重新倒數 " + minutes + " 分鐘");
+  }
   deadline = Math.min(deadline, Date.now() + ms);
   mono = Math.min(mono, performance.now() + ms);
   last = Date.now();
+  $("timer").textContent = formatTime(Math.max(0, left()));
+  $("reset").disabled = !canReset;
+  $("reset").textContent = resetUsed
+    ? "已重設"
+    : canReset
+      ? "↻ 重設時間"
+      : "已達上限";
+  $("reset-length").textContent = minutes + " 分鐘";
 }
+$("reset").onclick = () => $("reset-dialog").showModal();
+$("reset-confirm").onclick = () => {
+  $("reset-dialog").close();
+  if ($("reset").disabled || socket?.readyState !== 1 || left() <= 0) return;
+  $("reset").disabled = true;
+  socket.send(JSON.stringify({ t: "reset" }));
+};
 $("why").onclick = () => $("info").showModal();
 $("destroy").onclick = () => $("ask").showModal();
 $("cancel").onclick = () => $("ask").close();
@@ -121,6 +144,7 @@ function finish(reason = "房間已結束或連結無效") {
   $("nick").value = $("text").value = "";
   $("ask").close();
   $("erase-dialog").close();
+  $("reset-dialog").close();
   $("info").close();
   show("");
   $("reason").textContent = reason;
@@ -202,6 +226,8 @@ function connect() {
   s.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (s !== socket || stopped) return;
+    if (["in", "reset", "pong"].includes(msg.t)) sync(msg);
+    if (msg.t === "reset") return;
     if (msg.t === "roster") {
       latest = msg.rev;
       $("send").disabled = true;
@@ -230,6 +256,7 @@ function connect() {
     $("chat").hidden = true;
     $("ask").close();
     $("erase-dialog").close();
+    $("reset-dialog").close();
     show("連線中斷，正在重新驗證房間…");
     mls = null;
     setTimeout(connect, 1200);
@@ -274,7 +301,6 @@ function members() {
 }
 async function receive(s, msg) {
   if (msg.t === "pong") {
-    sync(msg.left);
     if (
       validating &&
       mls?.ready &&
@@ -288,7 +314,6 @@ async function receive(s, msg) {
     return;
   }
   if (msg.t === "in") {
-    sync(msg.left);
     validating = false;
     me = msg.id;
     room = msg.room;
@@ -437,6 +462,7 @@ function disconnect() {
   $("chat").hidden = true;
   $("ask").close();
   $("erase-dialog").close();
+  $("reset-dialog").close();
   $("send").disabled = true;
   socket?.close();
 }

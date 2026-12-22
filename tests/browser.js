@@ -122,7 +122,22 @@ try {
     assert.match(await p.innerText("#timer"), /^00:0(5:00|4:[0-5]\d)$/);
   await say(a, "<script>secret-甲</script>");
   await see(b, "<script>secret-甲</script>");
+  await a.click("#reset");
+  await a.keyboard.press("Escape");
+  assert.equal(await a.isEnabled("#reset"), true);
+  await a.click("#reset");
+  await b.click("#reset");
+  assert.match(await b.innerText("#reset-dialog"), /5 分鐘/);
+  await b.click("#reset-confirm");
+  for (const p of [a, b]) {
+    await p.locator("#reset:disabled").filter({ hasText: "已重設" }).waitFor();
+    assert.equal(await p.isVisible("#reset-dialog"), false);
+    assert.equal(await p.innerText("#reset"), "已重設");
+    assert.match(await p.innerText("#timer"), /^00:0(5:00|4:59)$/);
+    await see(p, "<script>secret-甲</script>");
+  }
   const c = await open(url, "測試丙");
+  assert.equal(await c.isDisabled("#reset"), true);
   await see(c, "測試乙");
   assert.ok(!(await c.locator("body").innerText()).includes("secret-甲"));
   await say(c, "secret-丙");
@@ -192,6 +207,7 @@ try {
   await twin.click("#leave");
   await a.evaluate(() => window.dispatchEvent(new Event("offline")));
   await a.waitForSelector("#chat");
+  assert.equal(await a.isDisabled("#reset"), true);
   await erase(a);
   await b
     .getByText("secret-after", { exact: true })

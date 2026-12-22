@@ -523,3 +523,32 @@ footer button {
 #home:not(.guest) #intro {
   margin-top: 24px;
 }
+.presence {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex: none;
+}
+.presence #members {
+  flex: 1;
+  min-width: 0;
+}
+#reset {
+  font-size: 14px;
+  padding: 9px 6px;
+  min-height: 44px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+#reset:disabled {
+  cursor: default;
+  color: var(--dim);
+  opacity: 1;
+}
+#reset-dialog {
+  width: 410px;
+}
+#reset-length {
+  color: var(--accent);
+  white-space: nowrap;
+}

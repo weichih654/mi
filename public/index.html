@@ -117,7 +117,10 @@
         </div>
         <button id="copy">複製邀請連結</button>
       </section>
-      <div id="members"></div>
+      <section class="presence">
+        <div id="members"></div>
+        <button id="reset" disabled>重設時間</button>
+      </section>
       <div id="messages" role="log"></div>
       <form id="compose">
         <input
@@ -154,7 +157,7 @@
       </p>
       <b>房間到期，對話就結束</b>
       <p>
-        建房時就開始倒數，最長兩小時。新加入的人看不到之前的對話，也不會延長時間。任何成員都能提前銷毀房間。
+        建房時開始倒數。短於兩小時的房間，全體成員共用一次重設機會，可從原本選定的時長重新倒數。建房後最遲兩小時銷毀。新成員看不到先前對話，加入也不會延長時間。任何成員都能提前銷毀房間。
       </p>
       <b>請保護你的邀請連結</b>
       <p>
@@ -186,6 +189,20 @@
         <button autofocus>取消</button>
         <button type="button" id="erase-confirm" class="red">
           銷毀我的發言
+        </button>
+      </form>
+    </dialog>
+    <dialog id="reset-dialog" aria-labelledby="reset-title">
+      <h2 id="reset-title">重新倒數？</h2>
+      <p>
+        從現在起，所有人將重新倒數
+        <b id="reset-length"></b>。聊天室和訊息都會保留。
+      </p>
+      <p>全房只能重設一次，任何成員使用後就不能再重設。</p>
+      <form method="dialog">
+        <button autofocus>取消</button
+        ><button class="primary" type="button" id="reset-confirm">
+          確認重設
         </button>
       </form>
     </dialog>

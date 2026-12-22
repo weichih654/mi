@@ -60,8 +60,16 @@ export function serve(port = 8080, now = Date.now) {
   function broadcast(r, m, except) {
     for (const c of r.clients) if (c !== except) send(c, m);
   }
-  function expired(r) {
-    return now() >= Math.min(r.until, r.empty);
+  function clock(r, at = now()) {
+    return {
+      minutes: r.minutes,
+      left: r.until - at,
+      resetUsed: r.resetUsed,
+      canReset: !r.resetUsed && r.minutes < 120,
+    };
+  }
+  function expired(r, at = now()) {
+    return at >= Math.min(r.until, r.empty);
   }
   function end(r) {
     rooms.delete(r.id);
@@ -122,6 +130,8 @@ export function serve(port = 8080, now = Date.now) {
             id: id(),
             proof: m.proof,
             clients: new Set(),
+            minutes,
+            resetUsed: false,
             until: now() + minutes * 60000,
             empty: Infinity,
           };
@@ -131,12 +141,20 @@ export function serve(port = 8080, now = Date.now) {
         if (r.clients.size >= 20) return c.close(4008);
         r.clients.add(c);
         c.joined = true;
-        send(c, { t: "in", id: c.id, room: r.id, left: r.until - now() });
+        send(c, { t: "in", id: c.id, room: r.id, ...clock(r) });
         return rotate(r);
       }
       if (r.dead || !r.clients.has(c)) return;
-      if (expired(r) || m.t === "destroy") return end(r);
-      if (m.t === "ping") return send(c, { t: "pong", left: r.until - now() });
+      const at = now();
+      if (expired(r, at) || m.t === "destroy") return end(r);
+      if (m.t === "reset") {
+        if (!clock(r, at).canReset)
+          return send(c, { t: "pong", ...clock(r, at) });
+        r.resetUsed = true;
+        r.until = at + r.minutes * 60000;
+        return broadcast(r, { t: "reset", ...clock(r, at) });
+      }
+      if (m.t === "ping") return send(c, { t: "pong", ...clock(r, at) });
       if (m.rev !== r.rev) return;
       if (
         m.t === "data" &&
