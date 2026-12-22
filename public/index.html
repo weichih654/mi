@@ -141,14 +141,31 @@
         >
           ＋
         </button>
-        <input
-          id="text"
-          placeholder="輸入訊息…"
-          aria-label="訊息"
-          maxlength="4096"
-          autocomplete="off"
-          spellcheck="false"
-        /><button class="primary" id="send">傳送</button>
+        <button
+          type="button"
+          id="emoji-toggle"
+          aria-label="表情符號"
+          aria-expanded="false"
+          aria-controls="emoji-panel"
+        >
+          ☺
+        </button>
+        <div id="emoji-panel" role="group" aria-label="常用表情符號" hidden>
+          <button type="button" aria-label="笑臉">😀</button>
+          <button type="button" aria-label="大笑">😂</button>
+          <button type="button" aria-label="感謝">🙏</button>
+          <button type="button" aria-label="讚">👍</button>
+          <button type="button" aria-label="愛心">❤️</button>
+          <button type="button" aria-label="慶祝">🎉</button>
+          <button type="button" aria-label="火焰">🔥</button>
+          <button type="button" aria-label="了解">👌</button>
+          <button type="button" aria-label="想一想">🤔</button>
+          <button type="button" aria-label="驚訝">😮</button>
+          <button type="button" aria-label="難過">😢</button>
+          <button type="button" aria-label="稍等">👀</button>
+        </div>
+        <div id="compose-editor"></div>
+        <button class="primary" id="send">傳送</button>
       </form>
       <footer>
         <button id="leave">離開房間</button>

@@ -590,3 +590,63 @@ footer button {
 #messages article img {
   max-height: 45vh;
 }
+#compose {
+  position: relative;
+  align-items: flex-end;
+}
+#compose-editor {
+  flex: 1;
+  min-width: 0;
+}
+#text.tiptap {
+  padding: 11px 12px;
+  min-height: 48px;
+  max-height: min(25vh, 10rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: inherit;
+  background: #181f21;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+#text.tiptap:focus {
+  outline: 1px solid var(--accent);
+}
+#text.tiptap p {
+  margin: 0;
+  color: inherit;
+}
+#text.tiptap:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)
+  > p::before {
+  content: "輸入訊息…";
+  color: var(--dim);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+#emoji-toggle {
+  flex: none;
+  padding-inline: 10px;
+  min-height: 44px;
+  background: #222c2d;
+  color: var(--accent);
+}
+#emoji-panel {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  width: min(100%, 19rem);
+  padding: 6px;
+  background: #151b1e;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+#emoji-panel button {
+  padding-inline: 2px;
+  font-size: 20px;
+}

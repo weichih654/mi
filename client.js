@@ -1,3 +1,8 @@
+import { Editor } from "@tiptap/core";
+import Document from "@tiptap/extension-document";
+import HardBreak from "@tiptap/extension-hard-break";
+import Paragraph from "@tiptap/extension-paragraph";
+import Text from "@tiptap/extension-text";
 import { isChatImage, prepareImage } from "./image.js";
 import { batch, commitment, dissolve } from "./erase.js";
 import { group, b64, bytes } from "./group.js";
@@ -88,6 +93,67 @@ let stopped = false,
 const left = () => Math.min(deadline - Date.now(), mono - performance.now());
 const formatTime = (ms) =>
   new Date(Math.ceil(ms / 1000) * 1000).toISOString().slice(11, 19);
+const editor = new Editor({
+  element: $("compose-editor"),
+  extensions: [Document, Paragraph, Text, HardBreak],
+  injectCSS: false,
+  editorProps: {
+    attributes: {
+      id: "text",
+      role: "textbox",
+      "aria-label": "訊息",
+      "aria-multiline": "true",
+      "aria-placeholder": "輸入訊息…",
+      spellcheck: "false",
+    },
+    handleKeyDown(view, event) {
+      if (
+        event.key !== "Enter" ||
+        event.shiftKey ||
+        event.isComposing ||
+        view.composing ||
+        event.keyCode === 229
+      )
+        return false;
+      $("compose").requestSubmit();
+      return true;
+    },
+    handlePaste(_view, event) {
+      const image = [...(event.clipboardData?.items || [])].find(
+        (item) => item.kind === "file" && item.type.startsWith("image/"),
+      );
+      if (!image) return false;
+      void stageImage(image.getAsFile());
+      return true;
+    },
+  },
+});
+function showEmojiPanel(open) {
+  $("emoji-panel").hidden = !open;
+  $("emoji-toggle").setAttribute("aria-expanded", String(open));
+}
+$("emoji-toggle").onclick = () => {
+  const open = $("emoji-panel").hidden;
+  showEmojiPanel(open);
+  if (open) $("emoji-panel").querySelector("button").focus();
+};
+$("emoji-panel").onclick = (event) => {
+  if (!(event.target instanceof HTMLButtonElement)) return;
+  editor.chain().focus().insertContent(event.target.textContent.trim()).run();
+  showEmojiPanel(false);
+};
+$("emoji-panel").onkeydown = (event) => {
+  if (event.key !== "Escape") return;
+  showEmojiPanel(false);
+  $("emoji-toggle").focus();
+};
+document.addEventListener("pointerdown", (event) => {
+  if (
+    !$("emoji-panel").contains(event.target) &&
+    !$("emoji-toggle").contains(event.target)
+  )
+    showEmojiPanel(false);
+});
 let resetUsed = false;
 function sync(msg) {
   const { left: ms, minutes, canReset } = msg;
@@ -164,7 +230,9 @@ function finish(reason = "房間已結束或連結無效") {
   $("home").hidden = $("chat").hidden = true;
   $("members").replaceChildren();
   $("messages").replaceChildren();
-  $("nick").value = $("text").value = "";
+  $("nick").value = "";
+  editor.destroy();
+  showEmojiPanel(false);
   $("ask").close();
   $("erase-dialog").close();
   $("reset-dialog").close();
@@ -472,17 +540,9 @@ $("image-file").onchange = (e) => {
   void stageImage(file);
 };
 $("remove-image").onclick = clearImageDraft;
-$("compose").onpaste = (event) => {
-  const item = [...(event.clipboardData?.items || [])].find(
-    (item) => item.kind === "file" && item.type.startsWith("image/"),
-  );
-  if (!item) return;
-  event.preventDefault();
-  void stageImage(item.getAsFile());
-};
 $("compose").onsubmit = (e) => {
   e.preventDefault();
-  const text = $("text").value.trim();
+  const text = editor.getText({ blockSeparator: "\n" }).trim();
   if (
     leaving ||
     (!text && !imageDraft) ||
@@ -491,11 +551,13 @@ $("compose").onsubmit = (e) => {
     left() <= 0
   )
     return;
+  if (!imageDraft && text.length > 4096)
+    return notifyErase("訊息太長，請縮短後再傳送");
   const value = imageDraft ? { image: imageDraft } : { text };
   if (erasing) return notifyErase("正在銷毀先前發言，請稍候");
   if (!currentBatch && previous.size >= 64)
     return notifyErase("請先重試銷毀我的發言");
-  if (!imageDraft) $("text").value = "";
+  if (!imageDraft) editor.commands.clearContent();
   clearImageDraft();
   const id = ++seq,
     at = latest;

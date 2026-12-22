@@ -118,6 +118,55 @@ try {
   }
   const see = (p, v) => p.getByText(v, { exact: true }).first().waitFor();
   await see(a, "測試乙");
+  const editor = a.locator("#text.tiptap");
+  await editor.waitFor({ timeout: 2500 });
+  await editor.fill("第一行");
+  await editor.press("End");
+  await editor.press("ArrowLeft");
+  await a.getByRole("button", { name: "表情符號", exact: true }).click();
+  await a.getByRole("button", { name: "笑臉", exact: true }).click();
+  await editor.press("End");
+  await editor.press("Shift+Enter");
+  await a.keyboard.insertText("第二行");
+  await editor.evaluate((el) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    el.dispatchEvent(event);
+  });
+  assert.equal(await b.getByText("第二行", { exact: false }).count(), 0);
+  await editor.press("Enter");
+  await b.waitForFunction(() =>
+    [...document.querySelectorAll("#messages article div")].some(
+      (el) => el.textContent === "第一😀行\n第二行",
+    ),
+  );
+
+  await editor.fill("長".repeat(4097));
+  await a.click("#send");
+  await a.getByText("訊息太長，請縮短後再傳送").waitFor();
+  assert.equal((await editor.innerText()).trim().length, 4097);
+  assert.equal(
+    await b.getByText("長".repeat(4097), { exact: true }).count(),
+    0,
+  );
+  await editor.fill("");
+  const composerViewport = a.viewportSize();
+  await a.setViewportSize({ width: 320, height: composerViewport.height });
+  assert.ok(
+    await a
+      .locator("#compose")
+      .evaluate(
+        (form) =>
+          form.scrollWidth <= form.clientWidth + 1 &&
+          form.querySelector("#text").getBoundingClientRect().width >= 80,
+      ),
+  );
+  await a.setViewportSize(composerViewport);
+
   for (const p of [a, b])
     assert.match(await p.innerText("#timer"), /^00:0(5:00|4:[0-5]\d)$/);
   await say(a, "<script>secret-甲</script>");
@@ -204,7 +253,7 @@ try {
   await b.waitForFunction(
     () => document.querySelector("#messages img")?.naturalWidth === 24,
   );
-  assert.equal(await a.inputValue("#text"), "另外保留的文字");
+  assert.equal(await a.innerText("#text"), "另外保留的文字");
   assert.ok(!frames.some((f) => f.includes("data:image/")));
   await a.fill("#text", "草稿");
   await a.click("#erase");
@@ -258,7 +307,7 @@ try {
     assert.equal(await p.isVisible("#chat"), true);
   }
   assert.equal(await b.evaluate(() => window.melts), 0);
-  assert.equal(await a.inputValue("#text"), "草稿");
+  assert.equal(await a.innerText("#text"), "草稿");
   for (const p of [a, b, c])
     assert.equal(await p.locator("#messages img").count(), 0);
   await see(a, "secret-丙");
