@@ -143,7 +143,7 @@ if (room) {
   $("home").classList.add("guest");
   $("invite").hidden = $("guest-label").hidden = false;
   document.querySelector(".dial").hidden = true;
-  document.title = "加入聊天室 · mi";
+  document.title = "加入聊天室 · MI";
   $("title").textContent = "你收到一封密談邀請";
   $("intro").textContent = "請確認邀請來源，再輸入暱稱加入。";
   $("enter").textContent = "加入聊天室";

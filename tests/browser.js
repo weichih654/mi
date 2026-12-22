@@ -17,6 +17,11 @@ async function open(url, name, mobile = false, expired = false) {
   p.on("websocket", (ws) => ws.on("framesent", (e) => frames.push(e.payload)));
   if (!mobile) await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(url);
+  async function checkBrand() {
+    assert.equal(await p.innerText("header strong"), "MI.");
+    assert.match(await p.title(), /\bMI\b/);
+  }
+  await checkBrand();
   assert.ok(
     await p.evaluate(() => {
       const color = getComputedStyle(
@@ -81,6 +86,7 @@ async function open(url, name, mobile = false, expired = false) {
   await p.click("#enter");
   if (!expired) {
     await p.waitForSelector("#chat");
+    await checkBrand();
     await checkSecurityButton();
     const caption = await p.locator(".bar").innerText();
     assert.match(caption, /本聊天室將在\s*\d{2}:\d{2}:\d{2}\s*後自動銷毀…/);
