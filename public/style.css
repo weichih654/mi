@@ -314,3 +314,39 @@ dialog button.primary {
 .dial time {
   font-size: clamp(24px, 3.4vh, 34px);
 }
+#home.guest {
+  width: min(100%, 430px);
+  background: linear-gradient(165deg, #1b261e, #121714 60%);
+  border: 1px solid #354339;
+  border-radius: 26px;
+  padding: clamp(20px, 5vw, 36px);
+  box-shadow: 0 18px 60px #0003;
+}
+.guest h1 {
+  font-size: clamp(22px, 6vw, 30px);
+  letter-spacing: 0;
+  margin: 12px 0 4px;
+}
+.guest #intro {
+  font-size: 15px;
+  margin-bottom: 24px;
+}
+.guest #login {
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+}
+.guest #nick {
+  background: #0d120f;
+  padding: 14px;
+}
+.guest #enter {
+  margin-top: 8px;
+}
+#guest-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.guest #note {
+  font-size: 13px;
+}

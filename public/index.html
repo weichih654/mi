@@ -23,7 +23,46 @@
         >為什麼安全？
       </button>
     </header>
-    <main id="home">
+    <main id="home" hidden>
+      <div id="invite" hidden>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 156 104"
+          width="156"
+          height="104"
+          fill="none"
+        >
+          <g stroke="currentColor" stroke-linecap="round" stroke-width="2">
+            <path
+              d="M22 34h-9m17-11-7-7m108 39h11m-16 13 8 7M113 6v12m-6-6h12"
+            />
+            <rect x="33" y="36" width="90" height="58" rx="10" fill="#223126" />
+            <path d="m36 40 39-28q3-2 6 0l39 28-42 31Z" fill="#384b37" />
+          </g>
+          <rect
+            x="47"
+            y="27"
+            width="62"
+            height="50"
+            rx="7"
+            fill="currentColor"
+          />
+          <g fill="#263221">
+            <circle cx="66" cy="46" r="3" />
+            <circle cx="78" cy="46" r="3" />
+            <circle cx="90" cy="46" r="3" />
+          </g>
+          <path
+            d="M34 43 78 71l44-28v40q0 10-10 10H44q-10 0-10-10Z"
+            fill="#223126"
+          />
+          <path
+            d="m34 42 39 26q5 4 10 0l39-26M37 90l31-24m51 24L88 66"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+        </svg>
+      </div>
       <div class="dial">
         <div><small>SELF-DESTRUCT</small><time>02:00:00</time></div>
       </div>
@@ -58,6 +97,7 @@
         >
       </fieldset>
       <form id="login">
+        <label for="nick" id="guest-label" hidden>你的暱稱</label>
         <input
           id="nick"
           placeholder="輸入暱稱"
@@ -67,7 +107,7 @@
           required
         /><button class="primary" id="enter">建立房間　↗</button>
       </form>
-      <small>免註冊　 /　 端對端加密　 /　 不保留歷史</small>
+      <small id="note">免註冊　 /　 端對端加密　 /　 不保留歷史</small>
     </main>
     <main id="chat" hidden>
       <section class="bar">

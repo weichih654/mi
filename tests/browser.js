@@ -32,7 +32,25 @@ async function open(url, name, mobile = false) {
         .click();
       assert.equal(await p.innerText(".dial time"), preview);
     }
-  } else assert.equal(await p.isVisible("#duration"), false);
+    assert.equal(await p.isVisible("#invite"), false);
+    assert.equal(await p.isVisible(".dial"), true);
+  } else {
+    assert.equal(await p.isVisible("#duration"), false);
+    assert.equal(await p.isVisible(".dial"), false);
+    assert.equal(await p.isVisible("#invite"), true);
+    assert.equal(await p.innerText("#title"), "你收到一封密談邀請");
+    assert.equal(await p.innerText("#enter"), "加入聊天室");
+    assert.equal(await p.isVisible("#chat"), false);
+    assert.ok(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  if (process.env.PREVIEW && url !== base)
+    await p.screenshot({
+      path: ".local/invite-" + p.viewportSize().width + ".png",
+    });
   await p.fill("#nick", name);
   await p.click("#enter");
   return p;

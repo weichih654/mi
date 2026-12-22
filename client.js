@@ -89,10 +89,15 @@ if (room) {
   } catch {
     finish();
   }
-  $("title").textContent = "加入密談";
-  $("intro").textContent = "加入後只能看到新訊息。請先確認邀請來源。";
-  $("enter").textContent = "加入房間　↗";
-  document.querySelector(".dial time").textContent = "mi.";
+  $("home").classList.add("guest");
+  $("invite").hidden = $("guest-label").hidden = false;
+  document.querySelector(".dial").hidden = true;
+  document.title = "加入聊天室 · mi";
+  $("title").textContent = "你收到一封密談邀請";
+  $("intro").textContent = "請確認邀請來源，再輸入暱稱加入。";
+  $("enter").textContent = "加入聊天室";
+  $("nick").placeholder = "讓其他人知道怎麼稱呼你";
+  $("note").textContent = "端對端加密 · 只能看到加入後的新訊息";
 } else {
   const preview = () => {
     document.querySelector(".dial time").textContent = formatTime(
@@ -102,6 +107,7 @@ if (room) {
   duration.onchange = preview;
   addEventListener("pageshow", preview);
 }
+if (!stopped) $("home").hidden = false;
 $("login").onsubmit = async (e) => {
   e.preventDefault();
   nick = $("nick").value.trim();
