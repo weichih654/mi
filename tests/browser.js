@@ -18,8 +18,8 @@ async function open(url, name, mobile = false, expired = false) {
   if (!mobile) await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(url);
   async function checkBrand() {
-    assert.equal(await p.innerText("header strong"), "MI.");
-    assert.match(await p.title(), /\bMI\b/);
+    assert.equal(await p.innerText("header strong"), "MI");
+    assert.equal(await p.title(), "MI");
   }
   await checkBrand();
   assert.ok(
@@ -48,6 +48,7 @@ async function open(url, name, mobile = false, expired = false) {
   }
   await checkSecurityButton();
   if (url === base) {
+    assert.doesNotMatch(await p.innerText("body"), /限時聊天室|限時密談/);
     assert.equal(await p.locator("[name=minutes]:checked").count(), 1);
     assert.equal(await p.inputValue("[name=minutes]:checked"), "120");
     for (const [v, preview] of [

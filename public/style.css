@@ -44,7 +44,6 @@ strong {
   font: bold italic 40px Arial;
   letter-spacing: -3px;
 }
-strong span,
 svg,
 a,
 #timer {
@@ -513,4 +512,14 @@ footer button {
   .bar {
     flex-wrap: wrap;
   }
+}
+#home:not(.guest) #title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#home:not(.guest) #intro {
+  margin-top: 24px;
 }
