@@ -43,7 +43,7 @@ Clients SHALL stop displaying chat when the room cannot be validated.
 - **THEN** the relay blocks further messages and admission
 
 ### Requirement: Selectable lifetime
-The creator SHALL be able to preview and choose 5, 15, 30, 60 or 120 minutes before creating a room. The server SHALL enforce the selected deadline from creation and default to 120 minutes if omitted.
+The creator SHALL be able to preview and choose 5, 15, 30, 60 or 120 minutes before creating a room. The server SHALL enforce the selected initial deadline from creation and default to 120 minutes if omitted.
 #### Scenario: Short room
 - **WHEN** a creator selects five minutes
 - **THEN** the preview shows five minutes and the server expires the room after five minutes
@@ -52,7 +52,7 @@ The creator SHALL be able to preview and choose 5, 15, 30, 60 or 120 minutes bef
 - **THEN** the server rejects creation
 #### Scenario: Joining a room
 - **WHEN** a guest joins or reconnects
-- **THEN** the guest cannot change the deadline and sees only the remaining time
+- **THEN** the guest receives the current time and reset state without extending the room by joining
 
 ### Requirement: Plain-language privacy
 The dialog SHALL explain in everyday Chinese that messages are encrypted before transit, relayed without chat history, and decrypted in participants' browsers. It SHALL distinguish intercepted traffic from access via an invitation.
@@ -110,4 +110,19 @@ The site SHALL use only MI for the wordmark and browser titles, without punctuat
 #### Scenario: Open the site or an invitation
 - **WHEN** a person opens the homepage, invitation or chat
 - **THEN** the header and browser title read exactly MI, and home has no visible descriptive heading
+
+### Requirement: Shared countdown reset
+The relay SHALL allow at most one confirmed reset per live room, shared among all members. Reset SHALL restart the selected countdown subject to lifetime constraints, without changing history, membership, encryption or the 60-second empty grace.
+#### Scenario: Concurrent requests
+- **WHEN** multiple members request reset
+- **THEN** only the first request changes the deadline and all members receive the consumed state
+#### Scenario: Late arrivals
+- **WHEN** a participant joins or reconnects after reset
+- **THEN** the reset control stays disabled and the participant sees the updated remaining time
+#### Scenario: Expired room
+- **WHEN** reset arrives at or after expiry
+- **THEN** the room cannot be revived
+#### Scenario: Maximum lifetime
+- **WHEN** the original duration is 120 minutes
+- **THEN** the control is disabled and even a direct request cannot extend the two-hour limit
 
