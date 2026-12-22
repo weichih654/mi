@@ -564,3 +564,29 @@ footer button {
   color: var(--accent);
   white-space: nowrap;
 }
+#attach {
+  flex: none;
+  padding-inline: 11px;
+  background: #222c2d;
+  color: var(--accent);
+}
+#image-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+}
+#image-preview img,
+#messages article img {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+#image-preview img {
+  max-width: min(100px, 50%);
+  max-height: 80px;
+}
+#messages article img {
+  max-height: 45vh;
+}

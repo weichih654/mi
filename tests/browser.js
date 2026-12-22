@@ -173,6 +173,39 @@ try {
   await see(a, "同名保留");
   await say(a, "secret-before");
   await see(c, "secret-before");
+  await a.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 24;
+    canvas.getContext("2d").fillRect(0, 0, 24, 24);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], "preview.png", { type: "image/png" }));
+    document.querySelector("#text").dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await a.waitForSelector("#image-preview img");
+  const previewSrc = await a.locator("#image-preview img").getAttribute("src");
+  await a.click("#remove-image");
+  assert.equal(await a.isVisible("#image-preview"), false);
+  await a.locator("#image-file").setInputFiles({
+    name: "test.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(previewSrc.split(",")[1], "base64"),
+  });
+  await a.waitForSelector("#image-preview img");
+  assert.equal(await b.locator("#messages img").count(), 0);
+  await a.fill("#text", "另外保留的文字");
+  await a.click("#send");
+  await b.waitForFunction(
+    () => document.querySelector("#messages img")?.naturalWidth === 24,
+  );
+  assert.equal(await a.inputValue("#text"), "另外保留的文字");
+  assert.ok(!frames.some((f) => f.includes("data:image/")));
   await a.fill("#text", "草稿");
   await a.click("#erase");
   await a.keyboard.press("Escape");
@@ -226,6 +259,8 @@ try {
   }
   assert.equal(await b.evaluate(() => window.melts), 0);
   assert.equal(await a.inputValue("#text"), "草稿");
+  for (const p of [a, b, c])
+    assert.equal(await p.locator("#messages img").count(), 0);
   await see(a, "secret-丙");
   await say(a, "secret-after");
   await see(b, "secret-after");
@@ -287,6 +322,8 @@ try {
   await b.waitForSelector("#end");
   assert.equal(await b.locator("#messages").innerText(), "");
   const d = await open(url, "測試丁", false, true);
+  await d.waitForSelector("#end");
+  await d.goto(url.split("#")[0]);
   await d.waitForSelector("#end");
   assert.deepEqual(errors, []);
   console.log(

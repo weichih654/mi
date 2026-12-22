@@ -1,8 +1,11 @@
+import { isChatImage, prepareImage } from "./image.js";
 import { batch, commitment, dissolve } from "./erase.js";
 import { group, b64, bytes } from "./group.js";
 const $ = (id) => document.getElementById(id);
 const show = (v) => ($("status").textContent = v);
 const pending = new Map();
+let imageDraft;
+let preparingImage = false;
 let currentBatch, erasing, notice;
 const previous = new Set();
 function refreshErase() {
@@ -129,6 +132,7 @@ function finish(reason = "房間已結束或連結無效") {
   if (stopped) return;
   stopped = true;
   pending.clear();
+  clearImageDraft();
   previous.clear();
   currentBatch = null;
   clearTimeout(notice);
@@ -237,7 +241,7 @@ function connect() {
       if (erasing && msg.seq === erasing) return completeErase(msg.seq, true);
       const value = pending.get(msg.seq);
       if (value) {
-        line(nick, value, true);
+        line(nick, value.text, true, undefined, value.image);
         pending.delete(msg.seq);
         refreshErase();
       }
@@ -271,15 +275,21 @@ function run(s, fn) {
       if (s === socket) finish("無法驗證安全連線，已離開房間");
     });
 }
-function line(name, value, mine = false, tag) {
+function line(name, value, mine = false, tag, image) {
   if (stopped) return;
   const el = document.createElement("article");
   const label = document.createElement("small");
   label.textContent = name;
   el.append(label);
-  if (value) {
+  if (value || image) {
     const div = document.createElement("div");
-    div.textContent = value;
+    if (image) {
+      const picture = document.createElement("img");
+      picture.alt = "聊天圖片";
+      picture.src = image;
+      div.append(picture);
+    }
+    if (value) div.append(value);
     el.append(div);
   }
   if (mine) el.className = "mine";
@@ -377,12 +387,12 @@ async function receive(s, msg) {
             (node) => tags.has(node.dataset.tag),
           ),
         );
-      } else if (
-        typeof v.text === "string" &&
-        v.text.length > 0 &&
-        v.text.length <= 4096
-      )
-        line(names.get(msg.from), v.text, false, v.tag);
+      } else {
+        const text =
+          typeof v.text === "string" && v.text.length <= 4096 ? v.text : "";
+        const image = isChatImage(v.image) ? v.image : undefined;
+        if (text || image) line(names.get(msg.from), text, false, v.tag, image);
+      }
     }
     if (was) return;
   }
@@ -410,14 +420,63 @@ async function receive(s, msg) {
     refreshErase();
   }
 }
+function clearImageDraft() {
+  imageDraft = undefined;
+  $("image-preview").hidden = true;
+  $("image-preview").querySelector("img").removeAttribute("src");
+  $("image-file").value = "";
+}
+async function stageImage(file) {
+  if (stopped || $("chat").hidden || preparingImage || !file) return;
+  preparingImage = true;
+  $("attach").disabled = true;
+  try {
+    const image = await prepareImage(file);
+    if (stopped) return;
+    imageDraft = image;
+    $("image-preview").querySelector("img").src = image;
+    $("image-preview").hidden = false;
+  } catch (error) {
+    if (!stopped)
+      notifyErase(
+        error instanceof DOMException ? "無法讀取這張圖片" : error.message,
+      );
+  } finally {
+    preparingImage = false;
+    $("attach").disabled = false;
+  }
+}
+$("attach").onclick = () => $("image-file").click();
+$("image-file").onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  void stageImage(file);
+};
+$("remove-image").onclick = clearImageDraft;
+$("compose").onpaste = (event) => {
+  const item = [...(event.clipboardData?.items || [])].find(
+    (item) => item.kind === "file" && item.type.startsWith("image/"),
+  );
+  if (!item) return;
+  event.preventDefault();
+  void stageImage(item.getAsFile());
+};
 $("compose").onsubmit = (e) => {
   e.preventDefault();
-  const value = $("text").value.trim();
-  if (!value || $("send").disabled || left() <= 0) return;
+  const text = $("text").value.trim();
+  if (
+    (!text && !imageDraft) ||
+    preparingImage ||
+    $("send").disabled ||
+    left() <= 0
+  )
+    return;
+  const value = imageDraft ? { image: imageDraft } : { text };
   if (erasing) return notifyErase("正在銷毀先前發言，請稍候");
   if (!currentBatch && previous.size >= 64)
     return notifyErase("請先重試銷毀我的發言");
-  $("text").value = "";
+  if (!imageDraft) $("text").value = "";
+  clearImageDraft();
   const id = ++seq,
     at = latest;
   pending.set(id, value);
@@ -425,7 +484,13 @@ $("compose").onsubmit = (e) => {
   setTimeout(() => {
     const unsent = pending.get(id);
     if (pending.delete(id) && !stopped) {
-      line("未確認送達，請重新傳送", unsent, true);
+      line(
+        "未確認送達，請重新傳送",
+        unsent.text,
+        true,
+        undefined,
+        unsent.image,
+      );
       refreshErase();
     }
   }, 5000);
@@ -435,7 +500,7 @@ $("compose").onsubmit = (e) => {
     currentBatch = owner;
     previous.add(owner.proof);
     if (at === latest && mls?.ready)
-      await mls.write({ name: nick, text: value, tag: owner.tag }, id);
+      await mls.write({ name: nick, ...value, tag: owner.tag }, id);
   });
 };
 setInterval(() => {

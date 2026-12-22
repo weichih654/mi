@@ -122,7 +122,25 @@
         <button id="reset" disabled>重設時間</button>
       </section>
       <div id="messages" role="log"></div>
+      <div id="image-preview" hidden>
+        <img alt="待傳送的圖片" />
+        <button type="button" id="remove-image">移除圖片</button>
+      </div>
       <form id="compose">
+        <input
+          type="file"
+          id="image-file"
+          accept="image/png,image/jpeg,image/webp"
+          hidden
+        />
+        <button
+          type="button"
+          id="attach"
+          aria-label="選擇圖片"
+          title="選擇圖片"
+        >
+          ＋
+        </button>
         <input
           id="text"
           placeholder="輸入訊息…"

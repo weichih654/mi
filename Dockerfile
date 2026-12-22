@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY public public
-COPY group.js erase.js client.js ./
+COPY group.js erase.js image.js client.js ./
 RUN npm run build
 FROM node:24-alpine
 WORKDIR /app
