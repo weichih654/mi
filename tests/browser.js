@@ -123,7 +123,32 @@ try {
   await say(a, "<script>secret-甲</script>");
   await see(b, "<script>secret-甲</script>");
   await a.click("#reset");
-  await a.keyboard.press("Escape");
+  const cancelReset = a.getByRole("button", { name: "取消", exact: true });
+  const originalViewport = a.viewportSize();
+  for (const width of [320, originalViewport.width, 1200]) {
+    await a.setViewportSize({ width, height: originalViewport.height });
+    assert.ok(
+      await cancelReset.evaluate((cancel) => {
+        const confirm = document.querySelector("#reset-confirm");
+        const first = cancel.getBoundingClientRect();
+        const second = confirm.getBoundingClientRect();
+        const form = cancel.form.getBoundingClientRect();
+        const lineHeight = parseFloat(getComputedStyle(cancel).lineHeight);
+        return (
+          first.left >= form.left &&
+          first.right < second.left &&
+          second.right <= form.right + 1 &&
+          Math.abs(first.top - second.top) < 1 &&
+          Math.abs(first.height - second.height) < 1 &&
+          first.height <= lineHeight + 26
+        );
+      }),
+      `Reset dialog buttons should fit on one line at ${width}px`,
+    );
+  }
+  await a.setViewportSize(originalViewport);
+  await cancelReset.click();
+  assert.equal(await a.isVisible("#reset-dialog"), false);
   assert.equal(await a.isEnabled("#reset"), true);
   await a.click("#reset");
   await b.click("#reset");

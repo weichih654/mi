@@ -548,6 +548,18 @@ footer button {
 #reset-dialog {
   width: 410px;
 }
+#reset-dialog form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#reset-dialog form button {
+  min-height: 44px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+#reset-dialog button[type="submit"] {
+  border: 1px solid var(--line);
+}
 #reset-length {
   color: var(--accent);
   white-space: nowrap;
