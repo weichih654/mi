@@ -1,0 +1,7 @@
+*
+!public/index.html
+!public/style.css
+!server.js
+!package*.json
+!client.js
+!group.js

@@ -1,0 +1,236 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+:root {
+  color-scheme: dark;
+  --lime: #c4fa74;
+  --line: #303431;
+  --dim: #abb2ac;
+}
+body {
+  background:
+    radial-gradient(ellipse at 50% 22%, #19221c, transparent 56%), #0c0f0e;
+  color: #f3f6f1;
+  margin: auto;
+  padding: 0 20px;
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+  max-width: 880px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+.bar,
+footer,
+form,
+#why {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+header {
+  height: 80px;
+  flex: none;
+}
+strong {
+  font: bold italic 40px Arial;
+  letter-spacing: -3px;
+}
+strong span,
+svg,
+a,
+#timer {
+  color: var(--lime);
+}
+button,
+input,
+a {
+  background: none;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 13px;
+  padding: 12px;
+  cursor: pointer;
+}
+button:hover,
+a {
+  background: #252b26;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+#why,
+footer,
+small {
+  color: var(--dim);
+  font-size: 14px;
+}
+.primary {
+  background: var(--lime);
+  font-weight: 700;
+  color: #142109;
+  padding: 13px 20px;
+  white-space: nowrap;
+}
+.primary:hover {
+  background: #dbffa3;
+}
+#home,
+#end {
+  text-align: center;
+  margin: auto;
+  padding-bottom: 6vh;
+}
+.dial {
+  margin: auto;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    var(--lime) 0deg 1deg,
+    transparent 1deg 6deg
+  );
+  padding: 9px;
+  width: clamp(140px, 28vh, 230px);
+  aspect-ratio: 1;
+}
+.dial div {
+  height: 100%;
+  border-radius: 100%;
+  background: #151d17;
+  display: grid;
+  align-content: center;
+}
+.dial small,
+dialog small {
+  color: var(--lime);
+  letter-spacing: 2px;
+  font: 11px monospace;
+}
+time {
+  font: clamp(22px, 4vh, 36px) monospace;
+}
+h1 {
+  font-size: 40px;
+  margin: 24px 0 0;
+  letter-spacing: 2px;
+}
+p {
+  color: var(--dim);
+  margin: 6px 0 24px;
+}
+input {
+  min-width: 0;
+  width: 100%;
+  background: #1c211e;
+  border: 1px solid var(--line);
+  cursor: text;
+}
+input:focus {
+  outline: 1px solid var(--lime);
+}
+#login {
+  margin: 30px auto 18px;
+}
+#chat {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.bar {
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+#copy {
+  background: #242b25;
+  font-size: 14px;
+}
+#members {
+  display: flex;
+  gap: 12px;
+  overflow: auto;
+  padding: 10px 0;
+  font-size: 14px;
+  flex: none;
+  white-space: nowrap;
+  color: var(--dim);
+}
+#members span:before {
+  content: "• ";
+  color: var(--lime);
+}
+#messages {
+  flex: 1;
+  overflow: auto;
+  padding: 15px 0;
+  overflow-wrap: anywhere;
+}
+article {
+  margin-bottom: 14px;
+}
+article div {
+  max-width: 85%;
+  width: fit-content;
+  background: #252c27;
+  padding: 9px 15px;
+  border-radius: 4px 17px 17px;
+  white-space: pre-wrap;
+}
+.mine {
+  text-align: right;
+}
+.mine div {
+  background: #344729;
+  margin-left: auto;
+  border-radius: 17px 4px 17px 17px;
+  text-align: left;
+}
+.red,
+#timer.red {
+  color: #ff867c;
+}
+#status {
+  text-align: center;
+}
+#status:empty {
+  display: none;
+}
+dialog {
+  color: inherit;
+  background: #171c19;
+  max-width: min(94vw, 480px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 26px;
+  font-size: 15px;
+}
+dialog::backdrop {
+  background: #000b;
+}
+dialog button.primary {
+  width: 100%;
+}
+@media (max-width: 480px) {
+  body {
+    padding: 0 14px;
+  }
+  header {
+    height: 66px;
+  }
+  #login {
+    flex-direction: column;
+  }
+  #login button {
+    width: 100%;
+  }
+  #timer {
+    font-size: 23px;
+  }
+}

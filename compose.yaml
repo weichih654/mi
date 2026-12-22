@@ -1,0 +1,30 @@
+x-safe: &safe
+  restart: unless-stopped
+  read_only: true
+  mem_limit: 256m
+  memswap_limit: 256m
+  cap_drop: [ALL]
+  logging:
+    driver: none
+  ulimits:
+    core: 0
+services:
+  relay:
+    <<: *safe
+    build: .
+    ports: ["127.0.0.1:18443:8080"]
+    environment:
+      ORIGIN: https://${MI_HOST:-172.17.74.112}:8443
+  tls:
+    <<: *safe
+    image: caddy:2.10
+    cap_add: [NET_BIND_SERVICE]
+    network_mode: host
+    environment:
+      MI_HOST: ${MI_HOST:-172.17.74.112}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ca:/data
+    tmpfs: [/config, /tmp]
+volumes:
+  ca:

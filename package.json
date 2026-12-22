@@ -1,0 +1,25 @@
+{
+  "name": "mi",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "esbuild client.js --bundle --outfile=public/app.js --minify",
+    "e2e": "node tests/browser.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "ts-mls": "^2.0.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}

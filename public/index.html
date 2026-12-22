@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>mi · 限時聊天室</title>
+  <link rel="stylesheet" href="/style.css" />
+  <body>
+    <header>
+      <strong>mi<span>.</span></strong
+      ><button id="why">
+        <svg
+          width="16"
+          height="18"
+          viewBox="0 0 20 22"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M10 2 2 5v6q0 5 8 9 8-4 8-9V5Z" />
+          <path d="m6 10 3 3 5-5" /></svg
+        >為什麼安全？
+      </button>
+    </header>
+    <main id="home">
+      <div class="dial">
+        <div><small>SELF-DESTRUCT</small><time>02:00:00</time></div>
+      </div>
+      <h1 id="title">限時密談</h1>
+      <p id="intro">分享連結就能聊。兩小時後，房間自動銷毀。</p>
+      <form id="login">
+        <input
+          id="nick"
+          placeholder="輸入暱稱"
+          aria-label="暱稱"
+          autocomplete="off"
+          maxlength="24"
+          required
+        /><button class="primary" id="enter">建立房間　↗</button>
+      </form>
+      <small>免註冊　 /　 端對端加密　 /　 不保留歷史</small>
+    </main>
+    <main id="chat" hidden>
+      <section class="bar">
+        <time id="timer">02:00:00</time><button id="copy">複製邀請連結</button>
+      </section>
+      <div id="members"></div>
+      <div id="messages" role="log"></div>
+      <form id="compose">
+        <input
+          id="text"
+          placeholder="輸入訊息…"
+          aria-label="訊息"
+          maxlength="4096"
+          autocomplete="off"
+          spellcheck="false"
+        /><button class="primary" id="send">傳送</button>
+      </form>
+      <footer>
+        <button id="leave">離開房間</button
+        ><button class="red" id="destroy">銷毀房間</button>
+      </footer>
+    </main>
+    <p id="status" role="status"></p>
+    <main id="end" hidden>
+      <h1 id="reason"></h1>
+      <p>這個頁面已清除對話。</p>
+      <a href="/">建立新房間</a>
+    </main>
+    <dialog id="info">
+      <small>MI　 /　 PRIVACY</small>
+      <h2>為什麼安全？</h2>
+      <b>只有房內裝置能讀取訊息</b>
+      <p>
+        暱稱與文字先在瀏覽器用 MLS 端對端加密，再經 HTTPS
+        安全連線傳送。每個房間有獨立金鑰，成員進出會換鑰。新加入者看不到先前訊息。
+      </p>
+      <b>兩小時是上限</b>
+      <p>
+        從建房開始倒數。任何成員都能提前銷毀。伺服器只在記憶體中轉送密文，不存聊天歷史。網頁不把對話寫入本機儲存空間。斷線裝置恢復時會重新確認房間狀態。
+      </p>
+      <b>請保護你的邀請連結</b>
+      <p>
+        拿到完整連結的人都能加入與銷毀。暱稱不能證明身分。瀏覽器紀錄或剪貼簿可能保留連結，銷毀無法收回截圖、複製或離線副本。
+      </p>
+      <b>仍需信任裝置與網站</b>
+      <p>
+        服務端能觀察
+        IP、連線時間與流量。遭入侵的裝置或被竄改的網頁可能讀到明文。使用的
+        ts-mls 函式庫尚未經獨立安全稽核。
+      </p>
+      <form method="dialog"><button class="primary">我知道了</button></form>
+    </dialog>
+    <dialog id="ask">
+      <h2>銷毀整個房間？</h2>
+      <p>所有人都會離線，這個連結將永久失效。</p>
+      <button id="cancel">取消</button
+      ><button class="red" id="confirm">確認銷毀</button>
+    </dialog>
+    <script src="/app.js"></script>
+  </body>
+</html>

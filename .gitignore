@@ -1,0 +1,7 @@
+node_modules/
+.claude/
+public/app.js
+.env
+*.pem
+*.key
+.local/
