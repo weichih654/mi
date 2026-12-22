@@ -410,8 +410,17 @@ try {
   await b.locator("#messages img").waitFor({ state: "detached" });
   await see(b, "secret-after");
   await see(b, "secret-丙");
+  const alicePresenceNotices = () =>
+    b
+      .locator("#messages article > small")
+      .filter({ hasText: /^測試甲 已(?:加入|離開)$/ })
+      .count();
+  const noticesBeforeReconnect = await alicePresenceNotices();
   await a.evaluate(() => window.dispatchEvent(new Event("offline")));
   await a.waitForSelector("#chat");
+  await b.locator("#members").getByText("測試甲", { exact: true }).waitFor();
+  assert.equal(await alicePresenceNotices(), noticesBeforeReconnect);
+  await see(b, "secret-after");
   assert.equal(await a.isDisabled("#reset"), true);
   await erase(a);
   await b
@@ -477,6 +486,24 @@ try {
   await b.click("#info summary");
   assert.match(await b.innerText("#info"), /IP/);
   await b.keyboard.press("Escape");
+  const closedPage = await open(url, "關閉瀏覽器測試");
+  await say(closedPage, "關閉後清除這則訊息");
+  await see(b, "關閉後清除這則訊息");
+  await closedPage.locator("#image-file").setInputFiles({
+    name: "closed.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(previewSrc.split(",")[1], "base64"),
+  });
+  await closedPage.waitForSelector("#image-preview img");
+  await closedPage.click("#send");
+  await b.waitForSelector("#messages img");
+  await closedPage.close({ runBeforeUnload: true });
+  await b
+    .getByText("關閉後清除這則訊息", { exact: true })
+    .waitFor({ state: "detached" });
+  await b.locator("#messages img").waitFor({ state: "detached" });
+  await see(b, "關閉瀏覽器測試 已離開");
+  await see(b, "secret-乙");
   const online = await open(url, "測試戊");
   await see(online, "測試乙");
   await c.evaluate(() => window.dispatchEvent(new Event("offline")));

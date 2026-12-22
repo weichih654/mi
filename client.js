@@ -79,10 +79,12 @@ let room = location.pathname.split("/")[2],
   me,
   nick,
   proof,
+  resume,
   socket,
   rev,
   mls,
   names = new Map(),
+  rosterIds = [],
   queue = Promise.resolve();
 let stopped = false,
   deadline = Infinity,
@@ -222,10 +224,10 @@ function finish(reason = "房間已結束或連結無效") {
   previous.clear();
   currentBatch = null;
   clearTimeout(notice);
-  socket?.close();
+  socket?.close(4001);
   socket = null;
   secret?.fill(0);
-  mls = secret = nick = proof = room = null;
+  mls = secret = nick = proof = resume = room = null;
   names.clear();
   clearTimeout(changing);
   $("home").hidden = $("chat").hidden = true;
@@ -312,7 +314,7 @@ function connect() {
     s.send(
       JSON.stringify(
         room
-          ? { t: "join", room, proof }
+          ? { t: "join", room, proof, resume }
           : { t: "create", proof, minutes: selectedMinutes() },
       ),
     );
@@ -330,7 +332,7 @@ function connect() {
       if (erasing && msg.seq === erasing) return completeErase(msg.seq, true);
       const value = pending.get(msg.seq);
       if (value) {
-        line(nick, value.text, true, undefined, value.image);
+        line(nick, value.text, true, undefined, value.image, me);
         pending.delete(msg.seq);
         refreshErase();
       }
@@ -383,6 +385,7 @@ function applyPendingMask(content, fade) {
 }
 function dissolveMessages(nodes) {
   for (const node of nodes) {
+    delete node.dataset.author;
     const content = node.querySelector(".message-content");
     const entry = pendingMasks.get(content);
     if (!entry) continue;
@@ -396,7 +399,7 @@ $("mask-messages").onchange = (event) => {
   for (const content of $("messages").querySelectorAll(".message-content"))
     setMask(content, event.target.checked);
 };
-function line(name, value, mine = false, tag, image) {
+function line(name, value, mine = false, tag, image, author) {
   if (stopped) return;
   const el = document.createElement("article");
   const label = document.createElement("small");
@@ -426,6 +429,7 @@ function line(name, value, mine = false, tag, image) {
     }
   }
   if (mine) el.className = "mine";
+  if (author) el.dataset.author = author;
   if (typeof tag === "string" && tag.length === 44) el.dataset.tag = tag;
   const log = $("messages");
   log.append(el);
@@ -433,16 +437,30 @@ function line(name, value, mine = false, tag, image) {
 }
 function members() {
   $("members").replaceChildren(
-    names.size + " 人",
-    ...Array.from(names, ([id, n]) => {
+    rosterIds.length + " 人",
+    ...rosterIds.map((id) => {
       const span = document.createElement("span");
-      span.textContent = n || "成員 #" + id.slice(0, 6);
+      span.textContent = names.get(id) || "成員 #" + id.slice(0, 6);
       span.title = id.slice(0, 6);
       return span;
     }),
   );
 }
+function purgeMessages(predicate) {
+  dissolveMessages(
+    [...$("messages").querySelectorAll("article[data-author]")].filter((node) =>
+      predicate(node.dataset.author),
+    ),
+  );
+}
 async function receive(s, msg) {
+  if (msg.t === "purge") {
+    const name = names.get(msg.id);
+    names.delete(msg.id);
+    purgeMessages((author) => author === msg.id);
+    if (name) line(name + " 已離開");
+    return;
+  }
   if (msg.t === "pong") {
     if (
       validating &&
@@ -459,6 +477,12 @@ async function receive(s, msg) {
   if (msg.t === "in") {
     validating = false;
     me = msg.id;
+    resume = msg.resume;
+    if (Array.isArray(msg.retained)) {
+      const retained = new Set(msg.retained);
+      purgeMessages((author) => !retained.has(author));
+      for (const id of names.keys()) if (!retained.has(id)) names.delete(id);
+    }
     room = msg.room;
     history.replaceState(null, "", "/r/" + room);
     $("home").hidden = true;
@@ -472,12 +496,7 @@ async function receive(s, msg) {
     clearTimeout(changing);
     changing = setTimeout(() => finish("安全連線逾時"), 15000);
     show("正在驗證成員與更新金鑰…");
-    for (const [id, name] of names)
-      if (!msg.ids.includes(id)) {
-        names.delete(id);
-        line((name || "成員") + " 已離開");
-      }
-    for (const id of msg.ids) if (!names.has(id)) names.set(id, null);
+    rosterIds = msg.ids;
     names.set(me, nick);
     members();
     const next = await group(
@@ -524,7 +543,8 @@ async function receive(s, msg) {
         const text =
           typeof v.text === "string" && v.text.length <= 4096 ? v.text : "";
         const image = isChatImage(v.image) ? v.image : undefined;
-        if (text || image) line(names.get(msg.from), text, false, v.tag, image);
+        if (text || image)
+          line(names.get(msg.from), text, false, v.tag, image, msg.from);
       }
     }
     if (was) return;

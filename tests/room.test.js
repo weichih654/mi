@@ -198,3 +198,37 @@ test("expiry wins over a last instant reset", async (t) => {
   assert.equal((await closed)[0], 4000);
   assert.equal((await enter(a.join)).reply, null);
 });
+
+test("intentional page closure purges only its sender immediately", async (t) => {
+  const { enter } = await fixture(t);
+  const owner = await enter();
+  const guest = await enter(owner.join);
+  const purge = eventOf(owner.c, "purge");
+  guest.c.close(4001);
+  assert.equal((await purge).id, guest.reply.id);
+});
+
+test("unexpected disconnect can resume before grace and purges after grace", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const owner = await enter();
+  const guest = await enter(owner.join);
+  assert.match(guest.reply.resume, /^[a-f0-9]{32}$/);
+  const rotated = eventOf(owner.c, "roster");
+  guest.c.terminate();
+  await rotated;
+  advance(29999);
+  const rejoin = await enter({ ...owner.join, resume: guest.reply.resume });
+  assert.equal(rejoin.reply.id, guest.reply.id);
+  const heartbeat = eventOf(owner.c, "pong");
+  owner.c.send(JSON.stringify({ t: "ping" }));
+  await heartbeat;
+  const left = eventOf(owner.c, "roster");
+  rejoin.c.terminate();
+  await left;
+  const purge = eventOf(owner.c, "purge");
+  advance(30000);
+  assert.equal((await purge).id, guest.reply.id);
+  const later = await enter({ ...owner.join, resume: guest.reply.resume });
+  assert.notEqual(later.reply.id, guest.reply.id);
+  assert.ok(!later.reply.retained.includes(guest.reply.id));
+});

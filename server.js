@@ -3,6 +3,8 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
+const reconnectGraceMs = 30000;
+const maxDepartures = 40;
 const id = () => randomBytes(16).toString("hex");
 export function serve(port = 8080, now = Date.now) {
   const rooms = new Map(),
@@ -76,6 +78,7 @@ export function serve(port = 8080, now = Date.now) {
     r.dead = true;
     for (const c of r.clients) c.close(4000);
     r.clients.clear();
+    r.departures.clear();
   }
   function rotate(r) {
     r.rev = id();
@@ -91,6 +94,14 @@ export function serve(port = 8080, now = Date.now) {
       ids: [...r.clients].map((c) => c.id),
     });
   }
+  function purgeDeparture(r, token, memberId) {
+    r.departures.delete(token);
+    broadcast(r, { t: "purge", id: memberId });
+  }
+  function expireDepartures(r, at) {
+    for (const [token, member] of r.departures)
+      if (at >= member.until) purgeDeparture(r, token, member.id);
+  }
   function connect(c, ip) {
     let r,
       start = now(),
@@ -98,8 +109,20 @@ export function serve(port = 8080, now = Date.now) {
     c.last = now();
     c.id = id();
     c.on("error", () => c.terminate());
-    c.on("close", () => {
-      if (r && !r.dead && r.clients.delete(c)) rotate(r);
+    c.on("close", (code) => {
+      if (!r || r.dead || !r.clients.delete(c)) return;
+      if (code === 4001 || code === 1001) {
+        purgeDeparture(r, c.resume, c.id);
+      } else {
+        const at = now();
+        expireDepartures(r, at);
+        if (r.departures.size >= maxDepartures) {
+          const [token, member] = r.departures.entries().next().value;
+          purgeDeparture(r, token, member.id);
+        }
+        r.departures.set(c.resume, { id: c.id, until: at + reconnectGraceMs });
+      }
+      rotate(r);
     });
     c.on("message", (raw, binary) => {
       if (c.readyState !== 1) return;
@@ -130,6 +153,7 @@ export function serve(port = 8080, now = Date.now) {
             id: id(),
             proof: m.proof,
             clients: new Set(),
+            departures: new Map(),
             minutes,
             resetUsed: false,
             until: now() + minutes * 60000,
@@ -138,10 +162,33 @@ export function serve(port = 8080, now = Date.now) {
           rooms.set(r.id, r);
         } else if (m.t === "join") r = rooms.get(m.room);
         if (!r || expired(r) || r.proof !== m.proof) return c.close(4000);
-        if (r.clients.size >= 20) return c.close(4008);
+        expireDepartures(r, now());
+        const active =
+          m.t === "join" && typeof m.resume === "string"
+            ? [...r.clients].find((member) => member.resume === m.resume)
+            : undefined;
+        if (r.clients.size >= 20 && !active) return c.close(4008);
+        const returning = m.t === "join" && r.departures.get(m.resume);
+        if (active) {
+          r.clients.delete(active);
+          active.terminate();
+        }
+        if (returning) r.departures.delete(m.resume);
+        c.id = (active || returning)?.id ?? c.id;
+        c.resume = active || returning ? m.resume : id();
         r.clients.add(c);
         c.joined = true;
-        send(c, { t: "in", id: c.id, room: r.id, ...clock(r) });
+        send(c, {
+          t: "in",
+          id: c.id,
+          room: r.id,
+          resume: c.resume,
+          retained: [
+            ...[...r.clients].map((member) => member.id),
+            ...[...r.departures.values()].map((member) => member.id),
+          ],
+          ...clock(r),
+        });
         return rotate(r);
       }
       if (r.dead || !r.clients.has(c)) return;
@@ -198,7 +245,11 @@ export function serve(port = 8080, now = Date.now) {
     });
   }
   const tick = setInterval(() => {
-    for (const r of rooms.values()) if (expired(r)) end(r);
+    const at = now();
+    for (const r of rooms.values()) {
+      if (expired(r, at)) end(r);
+      else expireDepartures(r, at);
+    }
     for (const c of wss.clients)
       if (now() - c.last > (c.joined ? 30000 : 8000)) c.terminate();
     for (const [ip, l] of limits) if (now() >= l.until) limits.delete(ip);
