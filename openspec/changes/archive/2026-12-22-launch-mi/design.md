@@ -14,3 +14,9 @@
 
 ## Migration Plan
 獨立 compose 專案部署，測試後保留服務。回滾用 docker compose down，會結束現存房間。
+
+## Wire contract and failure policy
+JSON text limited to 65536 bytes. Every event has a t field. create and join carry proof (64 hex), join also carries room (32 hex). in returns room, id and left (ms). roster contains ordered ids and a fresh rev (32 hex). package, welcome and data carry rev and base64 body. package includes tag (base64 HMAC-SHA256 over group identity, sender and key package). Relay acknowledges accepted data with ack and integer seq. Relay supplies from, ignores stale revisions and reserves welcome for the first member. Clients validate group ID, exact roster and signature keys against authenticated packages. Fail closed after 15 seconds of incomplete setup. ping returns pong and left. destroy seals the room before closing sockets. Close 4000 means ended or invalid, 4003 invalid protocol, 4008 capacity or rate. Retry network losses only, up to 30 seconds.
+
+## Operations
+Only HTTPS 8443 exposed. Relay drops all capabilities, TLS keeps NET_BIND_SERVICE. No core dumps. Limit memory. Host lacks swap enforcement. Only TLS material persists. No HTML from users. Check dependencies and test deployment with distinct browser contexts. No independent audit claimed.

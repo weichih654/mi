@@ -22,3 +22,18 @@ Each room SHALL show a link to a Traditional Chinese explanation of encryption, 
 #### Scenario: Open explanation
 - **WHEN** a participant activates the security link
 - **THEN** a dismissible dialog opens without leaving the room
+
+### Requirement: Fail closed
+Clients SHALL stop displaying chat when the room cannot be validated.
+#### Scenario: Stale membership
+- **WHEN** a device leaves and rekeying completes
+- **THEN** the remaining clients use a new group without that device
+#### Scenario: Offline destruction
+- **WHEN** a disconnected participant rejoins a destroyed room
+- **THEN** they cannot reopen the conversation
+#### Scenario: Invalid roster
+- **WHEN** credentials fail authentication or setup exceeds 15 seconds
+- **THEN** the client leaves and clears chat
+#### Scenario: Deadline reached
+- **WHEN** two hours elapse even with new arrivals
+- **THEN** the relay blocks further messages and admission
