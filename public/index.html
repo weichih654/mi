@@ -28,7 +28,35 @@
         <div><small>SELF-DESTRUCT</small><time>02:00:00</time></div>
       </div>
       <h1 id="title">限時密談</h1>
-      <p id="intro">分享連結就能聊。兩小時後，房間自動銷毀。</p>
+      <p id="intro">分享連結就能聊。時間到，房間自動銷毀。</p>
+      <fieldset id="duration">
+        <legend>房間存活時間</legend>
+        <label
+          ><input type="radio" name="minutes" value="5" /><span
+            >5 分</span
+          ></label
+        >
+        <label
+          ><input type="radio" name="minutes" value="15" /><span
+            >15 分</span
+          ></label
+        >
+        <label
+          ><input type="radio" name="minutes" value="30" /><span
+            >30 分</span
+          ></label
+        >
+        <label
+          ><input type="radio" name="minutes" value="60" /><span
+            >1 小時</span
+          ></label
+        >
+        <label
+          ><input type="radio" name="minutes" value="120" checked /><span
+            >2 小時</span
+          ></label
+        >
+      </fieldset>
       <form id="login">
         <input
           id="nick"
@@ -71,25 +99,36 @@
     <dialog id="info">
       <small>MI　 /　 PRIVACY</small>
       <h2>為什麼安全？</h2>
-      <b>只有房內裝置能讀取訊息</b>
+      <b>伺服器不保存聊天紀錄</b>
       <p>
-        暱稱與文字先在瀏覽器用 MLS 端對端加密，再經 HTTPS
-        安全連線傳送。每個房間有獨立金鑰，成員進出會換鑰。新加入者看不到先前訊息。
+        你按下傳送後，暱稱和訊息在離開你的裝置前就已加密。伺服器只轉送加密後的訊息，收到後由對方的瀏覽器解開。伺服器沒有解密用的金鑰，也沒有聊天紀錄可供查閱。
       </p>
-      <b>兩小時是上限</b>
+      <b>有人在網路上攔截訊息呢？</b>
       <p>
-        從建房開始倒數。任何成員都能提前銷毀。伺服器只在記憶體中轉送密文，不存聊天歷史。網頁不把對話寫入本機儲存空間。斷線裝置恢復時會重新確認房間狀態。
+        即使有人錄下傳送途中所有的資料，光靠這些資料也讀不出你說了什麼。這就是「端對端加密」。
+      </p>
+      <b>房間到期，對話就結束</b>
+      <p>
+        建房時就開始倒數，最長兩小時。新加入的人看不到之前的對話，也不會延長時間。任何成員都能提前銷毀房間。
       </p>
       <b>請保護你的邀請連結</b>
       <p>
-        拿到完整連結的人都能加入與銷毀。暱稱不能證明身分。瀏覽器紀錄或剪貼簿可能保留連結，銷毀無法收回截圖、複製或離線副本。
+        拿到完整連結的人可以加入、讀取加入後的新訊息，或銷毀房間。請先確認對方身分。銷毀無法收回別人已複製或截圖的內容。
       </p>
-      <b>仍需信任裝置與網站</b>
-      <p>
-        服務端能觀察
-        IP、連線時間與流量。遭入侵的裝置或被竄改的網頁可能讀到明文。使用的
-        ts-mls 函式庫尚未經獨立安全稽核。
-      </p>
+      <details>
+        <summary>還有哪些隱私限制？</summary>
+        <p>
+          每個房間都有獨立金鑰，成員進出時會換新。網頁不把聊天紀錄存進瀏覽器，但瀏覽紀錄或剪貼簿可能保留邀請連結。離線裝置恢復連線後會重新確認房間狀態。
+        </p>
+        <p>
+          伺服器在轉送時會短暫處理加密資料，也能看到
+          IP、連線時間與流量。主機可能把部分記憶體暫存到磁碟，無法保證完全沒有痕跡。
+        </p>
+        <p>
+          若裝置遭入侵或網站程式被竄改，內容仍可能外洩。使用的加密套件 ts-mls
+          尚未經獨立安全稽核。
+        </p>
+      </details>
       <form method="dialog"><button class="primary">我知道了</button></form>
     </dialog>
     <dialog id="ask">

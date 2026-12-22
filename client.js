@@ -23,7 +23,10 @@ let stopped = false,
   changing,
   confirmed = false;
 const left = () => Math.min(deadline - Date.now(), mono - performance.now());
+const formatTime = (ms) =>
+  new Date(Math.ceil(ms / 1000) * 1000).toISOString().slice(11, 19);
 function sync(ms) {
+  $("timer").textContent = formatTime(ms);
   deadline = Math.min(deadline, Date.now() + ms);
   mono = Math.min(mono, performance.now() + ms);
   last = Date.now();
@@ -73,7 +76,11 @@ function finish(reason = "房間已結束或連結無效") {
   $("end").hidden = false;
   history.replaceState(null, "", "/");
 }
+const duration = $("duration");
+const selectedMinutes = () =>
+  Number(duration.querySelector("input:checked").value);
 if (room) {
+  duration.hidden = true;
   const fragment = location.hash.slice(1);
   history.replaceState(null, "", location.pathname);
   try {
@@ -86,12 +93,21 @@ if (room) {
   $("intro").textContent = "加入後只能看到新訊息。請先確認邀請來源。";
   $("enter").textContent = "加入房間　↗";
   document.querySelector(".dial time").textContent = "mi.";
+} else {
+  const preview = () => {
+    document.querySelector(".dial time").textContent = formatTime(
+      selectedMinutes() * 60000,
+    );
+  };
+  duration.onchange = preview;
+  addEventListener("pageshow", preview);
 }
 $("login").onsubmit = async (e) => {
   e.preventDefault();
   nick = $("nick").value.trim();
   if (!nick || stopped) return;
   $("enter").disabled = true;
+  duration.disabled = true;
   try {
     await Promise.all(
       ["Ed25519", "X25519"].map((name) =>
@@ -120,7 +136,13 @@ function connect() {
   ));
   last = Date.now();
   s.onopen = () =>
-    s.send(JSON.stringify({ t: room ? "join" : "create", room, proof }));
+    s.send(
+      JSON.stringify(
+        room
+          ? { t: "join", room, proof }
+          : { t: "create", proof, minutes: selectedMinutes() },
+      ),
+    );
   s.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (s !== socket || stopped) return;
@@ -315,9 +337,7 @@ setInterval(() => {
 setInterval(() => {
   if (stopped || !isFinite(deadline)) return;
   if (left() <= 0 || (retry && Date.now() >= retry)) return finish();
-  $("timer").textContent = new Date(Math.ceil(left() / 1000) * 1000)
-    .toISOString()
-    .slice(11, 19);
+  $("timer").textContent = formatTime(left());
   $("timer").className = left() < 60000 ? "red" : "";
 }, 200);
 addEventListener("pagehide", () => finish("已離開房間"));

@@ -112,6 +112,8 @@ export function serve(port = 8080, now = Date.now) {
         if (typeof m.proof !== "string" || !/^[a-f0-9]{64}$/.test(m.proof))
           return c.close(4003);
         if (m.t === "create") {
+          const { minutes = 120 } = m;
+          if (![5, 15, 30, 60, 120].includes(minutes)) return c.close(4003);
           let limit = limits.get(ip);
           if (!limit || limit.until <= now())
             limits.set(ip, (limit = { count: 0, until: now() + 60000 }));
@@ -120,7 +122,7 @@ export function serve(port = 8080, now = Date.now) {
             id: id(),
             proof: m.proof,
             clients: new Set(),
-            until: now() + 7200000,
+            until: now() + minutes * 60000,
             empty: Infinity,
           };
           rooms.set(r.id, r);

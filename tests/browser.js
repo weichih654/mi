@@ -16,12 +16,29 @@ async function open(url, name, mobile = false) {
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("websocket", (ws) => ws.on("framesent", (e) => frames.push(e.payload)));
   await p.goto(url);
+  if (url === base) {
+    assert.equal(await p.locator("[name=minutes]:checked").count(), 1);
+    assert.equal(await p.inputValue("[name=minutes]:checked"), "120");
+    for (const [v, preview] of [
+      [15, "00:15:00"],
+      [30, "00:30:00"],
+      [60, "01:00:00"],
+      [120, "02:00:00"],
+      [5, "00:05:00"],
+    ]) {
+      await p
+        .locator("label")
+        .filter({ has: p.locator('input[value="' + v + '"]') })
+        .click();
+      assert.equal(await p.innerText(".dial time"), preview);
+    }
+  } else assert.equal(await p.isVisible("#duration"), false);
   await p.fill("#nick", name);
   await p.click("#enter");
   return p;
 }
 try {
-  const a = await open(base, "測試甲");
+  const a = await open(base, "測試甲", true);
   await a.click("#why");
   await a.waitForSelector("dialog[open]");
   await a.keyboard.press("Escape");
@@ -35,6 +52,8 @@ try {
   }
   const see = (p, v) => p.getByText(v, { exact: true }).first().waitFor();
   await see(a, "測試乙");
+  for (const p of [a, b])
+    assert.match(await p.innerText("#timer"), /^00:0(5:00|4:[0-5]\d)$/);
   await say(a, "<script>secret-甲</script>");
   await see(b, "<script>secret-甲</script>");
   const c = await open(url, "測試丙");
@@ -64,6 +83,18 @@ try {
   );
   await b.click("#why");
   await b.getByText("請保護你的邀請連結").waitFor();
+  const privacy = await b.innerText("#info");
+  for (const phrase of [
+    "離開你的裝置前",
+    "攔截",
+    "不保存聊天紀錄",
+    "轉送",
+    "對方的瀏覽器",
+    "完整連結",
+  ])
+    assert.ok(privacy.includes(phrase), phrase);
+  await b.click("#info summary");
+  assert.match(await b.innerText("#info"), /IP/);
   await b.keyboard.press("Escape");
   const online = await open(url, "測試戊");
   await see(online, "測試乙");

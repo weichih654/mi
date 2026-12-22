@@ -83,3 +83,23 @@ test("relay acknowledges accepted messages", async (t) => {
   ]);
   assert.equal(JSON.parse(result).seq, 1);
 });
+for (const minutes of [5, 15, 30, 60]) {
+  test("deadline fixed at " + minutes + " minutes", async (t) => {
+    const { enter, advance } = await fixture(t);
+    const { join, reply, c } = await enter({ t: "create", proof, minutes });
+    assert.equal(reply.left, minutes * 60000);
+    advance(minutes * 60000 - 1);
+    assert.equal((await enter({ ...join, minutes: 120 })).reply.left, 1);
+    advance(1);
+    const closed = once(c, "close");
+    c.send(JSON.stringify({ t: "ping" }));
+    assert.equal((await closed)[0], 4000);
+    assert.equal((await enter(join)).reply, null);
+  });
+}
+for (const minutes of [0, -1, 5.5, "15", null, 121, {}, [5], true, 10]) {
+  test("reject invalid minutes " + JSON.stringify(minutes), async (t) => {
+    const { enter } = await fixture(t);
+    assert.equal((await enter({ t: "create", proof, minutes })).reply, null);
+  });
+}

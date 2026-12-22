@@ -97,7 +97,7 @@ small {
     transparent 1deg 6deg
   );
   padding: 9px;
-  width: clamp(140px, 28vh, 230px);
+  width: clamp(182px, 28vh, 230px);
   aspect-ratio: 1;
 }
 .dial div {
@@ -233,4 +233,84 @@ dialog button.primary {
   #timer {
     font-size: 23px;
   }
+}
+#duration {
+  border: 0;
+  padding: 4px;
+  margin: 0;
+  min-width: 0;
+  background: #1c211e;
+  border-radius: 14px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+#duration legend {
+  float: left;
+  grid-column: 1/-1;
+  padding: 6px;
+  color: var(--dim);
+  font-size: 14px;
+}
+#duration label {
+  position: relative;
+  cursor: pointer;
+}
+#duration input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+#duration span {
+  display: block;
+  padding: 10px 0;
+  border-radius: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#duration input:checked + span {
+  background: var(--lime);
+  color: #142109;
+  font-weight: 700;
+}
+#duration input:focus-visible + span {
+  outline: 2px solid white;
+}
+#login {
+  margin-top: 14px;
+}
+@media (max-height: 760px) {
+  #home {
+    padding-bottom: 12px;
+  }
+  .dial {
+    width: 182px;
+  }
+  h1 {
+    margin-top: 10px;
+    font-size: 32px;
+  }
+  #intro {
+    margin-bottom: 12px;
+  }
+}
+#info {
+  max-height: 90dvh;
+  overflow: auto;
+}
+#info h2 {
+  margin: 6px 0 18px;
+}
+#info p {
+  margin: 5px 0 16px;
+}
+#info summary {
+  color: var(--lime);
+  cursor: pointer;
+  margin-bottom: 16px;
+}
+.dial time {
+  font-size: clamp(24px, 3.4vh, 34px);
 }
