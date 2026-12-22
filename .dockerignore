@@ -5,3 +5,4 @@
 !package*.json
 !client.js
 !group.js
+!erase.js

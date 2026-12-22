@@ -1,7 +1,53 @@
+import { batch, commitment, dissolve } from "./erase.js";
 import { group, b64, bytes } from "./group.js";
 const $ = (id) => document.getElementById(id);
 const show = (v) => ($("status").textContent = v);
 const pending = new Map();
+let currentBatch, erasing, notice;
+const previous = new Set();
+function refreshErase() {
+  $("erase").disabled =
+    !previous.size || pending.size > 0 || !!erasing || $("send").disabled;
+}
+function notifyErase(text) {
+  clearTimeout(notice);
+  show(text);
+  notice = setTimeout(() => {
+    if ($("status").textContent === text) show("");
+  }, 3500);
+}
+function completeErase(id, accepted) {
+  if (id !== erasing || stopped) return;
+  erasing = null;
+  if (accepted) {
+    previous.clear();
+    dissolve([...$("messages").querySelectorAll("article.mine")]);
+    notifyErase("已清除我的發言，並通知在線成員");
+  } else notifyErase("未確認銷毀，請重試");
+  refreshErase();
+}
+$("erase").onclick = () => $("erase-dialog").showModal();
+$("erase-confirm").onclick = () => {
+  $("erase-dialog").close();
+  if (
+    $("erase").disabled ||
+    socket?.readyState !== 1 ||
+    !mls?.ready ||
+    rev !== latest
+  )
+    return;
+  const id = ++seq,
+    at = rev;
+  erasing = id;
+  currentBatch = null;
+  refreshErase();
+  setTimeout(() => completeErase(id, false), 5000);
+  run(socket, async () => {
+    if (at !== latest || !mls?.ready || erasing !== id)
+      return completeErase(id, false);
+    await mls.write({ name: nick, eraseMine: [...previous] }, id);
+  });
+};
 let latest,
   seq = 0,
   validating = false;
@@ -39,6 +85,7 @@ $("confirm").onclick = () => {
   confirmed = true;
   socket.send(JSON.stringify({ t: "destroy" }));
   $("ask").close();
+  $("erase-dialog").close();
   $("chat").hidden = true;
   show("正在銷毀…");
   setTimeout(() => finish("未收到銷毀確認"), 5000);
@@ -59,6 +106,9 @@ function finish(reason = "房間已結束或連結無效") {
   if (stopped) return;
   stopped = true;
   pending.clear();
+  previous.clear();
+  currentBatch = null;
+  clearTimeout(notice);
   socket?.close();
   socket = null;
   secret?.fill(0);
@@ -70,6 +120,7 @@ function finish(reason = "房間已結束或連結無效") {
   $("messages").replaceChildren();
   $("nick").value = $("text").value = "";
   $("ask").close();
+  $("erase-dialog").close();
   $("info").close();
   show("");
   $("reason").textContent = reason;
@@ -155,12 +206,15 @@ function connect() {
     if (msg.t === "roster") {
       latest = msg.rev;
       $("send").disabled = true;
+      refreshErase();
     }
     if (msg.t === "ack") {
+      if (erasing && msg.seq === erasing) return completeErase(msg.seq, true);
       const value = pending.get(msg.seq);
       if (value) {
         line(nick, value, true);
         pending.delete(msg.seq);
+        refreshErase();
       }
       return;
     }
@@ -176,6 +230,7 @@ function connect() {
     retry ||= Date.now() + 30000;
     $("chat").hidden = true;
     $("ask").close();
+    $("erase-dialog").close();
     show("連線中斷，正在重新驗證房間…");
     mls = null;
     setTimeout(connect, 1200);
@@ -190,7 +245,8 @@ function run(s, fn) {
       if (s === socket) finish("無法驗證安全連線，已離開房間");
     });
 }
-function line(name, value, mine = false) {
+function line(name, value, mine = false, tag) {
+  if (stopped) return;
   const el = document.createElement("article");
   const label = document.createElement("small");
   label.textContent = name;
@@ -201,6 +257,7 @@ function line(name, value, mine = false) {
     el.append(div);
   }
   if (mine) el.className = "mine";
+  if (typeof tag === "string" && tag.length === 44) el.dataset.tag = tag;
   const log = $("messages");
   log.append(el);
   log.scrollTop = log.scrollHeight;
@@ -241,7 +298,8 @@ async function receive(s, msg) {
     $("nick").value = "";
     return;
   }
-  if (msg.rev !== latest) return;
+  // Drain each generation in wire order. A newer roster must gate sends,
+  // but cannot invalidate a queued welcome or erase from the preceding group.
   if (msg.t === "roster") {
     rev = msg.rev;
     clearTimeout(changing);
@@ -268,8 +326,7 @@ async function receive(s, msg) {
         s.readyState === 1 &&
         s.send(JSON.stringify({ ...m, rev: msg.rev })),
     );
-    if (stopped || s !== socket || s.readyState !== 1 || latest !== msg.rev)
-      return;
+    if (stopped || s !== socket || s.readyState !== 1) return;
     mls = next;
   } else {
     if (rev !== msg.rev || !mls) return;
@@ -284,8 +341,24 @@ async function receive(s, msg) {
         members();
         line(v.name + " 已加入");
       }
-      if (typeof v.text === "string" && v.text.length <= 4096)
-        line(names.get(msg.from), v.text);
+      if (
+        Array.isArray(v.eraseMine) &&
+        v.eraseMine.length > 0 &&
+        v.eraseMine.length <= 64
+      ) {
+        const tags = new Set(await Promise.all(v.eraseMine.map(commitment)));
+        if (stopped || socket !== s) return;
+        dissolve(
+          [...$("messages").querySelectorAll("article[data-tag]")].filter(
+            (node) => tags.has(node.dataset.tag),
+          ),
+        );
+      } else if (
+        typeof v.text === "string" &&
+        v.text.length > 0 &&
+        v.text.length <= 4096
+      )
+        line(names.get(msg.from), v.text, false, v.tag);
     }
     if (was) return;
   }
@@ -310,23 +383,35 @@ async function receive(s, msg) {
     show("");
     if (!validating) $("chat").hidden = false;
     $("send").disabled = false;
+    refreshErase();
   }
 }
 $("compose").onsubmit = (e) => {
   e.preventDefault();
   const value = $("text").value.trim();
   if (!value || $("send").disabled || left() <= 0) return;
+  if (erasing) return notifyErase("正在銷毀先前發言，請稍候");
+  if (!currentBatch && previous.size >= 64)
+    return notifyErase("請先重試銷毀我的發言");
   $("text").value = "";
   const id = ++seq,
     at = latest;
   pending.set(id, value);
+  refreshErase();
   setTimeout(() => {
-    if (pending.delete(id) && !stopped)
-      line("未確認送達，請重新傳送", value, true);
+    const unsent = pending.get(id);
+    if (pending.delete(id) && !stopped) {
+      line("未確認送達，請重新傳送", unsent, true);
+      refreshErase();
+    }
   }, 5000);
   run(socket, async () => {
+    const owner = currentBatch || (await batch());
+    if (stopped || !pending.has(id)) return;
+    currentBatch = owner;
+    previous.add(owner.proof);
     if (at === latest && mls?.ready)
-      await mls.write({ name: nick, text: value }, id);
+      await mls.write({ name: nick, text: value, tag: owner.tag }, id);
   });
 };
 setInterval(() => {
@@ -352,6 +437,7 @@ function disconnect() {
   retry ||= Date.now() + 30000;
   $("chat").hidden = true;
   $("ask").close();
+  $("erase-dialog").close();
   $("send").disabled = true;
   socket?.close();
 }

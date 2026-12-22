@@ -350,3 +350,78 @@ dialog button.primary {
 .guest #note {
   font-size: 13px;
 }
+footer button {
+  white-space: nowrap;
+  padding-inline: 6px;
+}
+#erase {
+  color: var(--lime);
+}
+#erase:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+#erase-dialog {
+  width: 420px;
+}
+#erase-dialog h2 {
+  margin-top: 0;
+}
+#erase-confirm {
+  background: #ff867c18;
+}
+.dissolve {
+  display: flex;
+  align-items: end;
+  gap: 1px;
+  overflow: hidden;
+}
+.dissolve i {
+  flex: 1;
+  height: 65%;
+  border-radius: 5px;
+  background: linear-gradient(
+    transparent,
+    var(--lime) 38%,
+    #7fba80 68%,
+    transparent
+  );
+  animation: melt 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.dissolve i:nth-child(2n) {
+  animation-duration: 250ms;
+  height: 80%;
+}
+.dissolve i:nth-child(3n) {
+  animation-duration: 160ms;
+  height: 50%;
+}
+.dissolve i:nth-child(5n) {
+  animation-duration: 125ms;
+}
+@keyframes melt {
+  from {
+    opacity: 0.72;
+    transform: translateY(-20%);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(90%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dissolve {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  footer {
+    gap: 0;
+    font-size: 13px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  #erase:not(:disabled):hover {
+    background: #c4fa7412;
+  }
+}

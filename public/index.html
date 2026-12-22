@@ -126,8 +126,9 @@
         /><button class="primary" id="send">傳送</button>
       </form>
       <footer>
-        <button id="leave">離開房間</button
-        ><button class="red" id="destroy">銷毀房間</button>
+        <button id="leave">離開房間</button>
+        <button id="erase" disabled>銷毀我的發言</button>
+        <button class="red" id="destroy">銷毀房間</button>
       </footer>
     </main>
     <p id="status" role="status"></p>
@@ -170,6 +171,19 @@
         </p>
       </details>
       <form method="dialog"><button class="primary">我知道了</button></form>
+    </dialog>
+    <dialog id="erase-dialog" aria-labelledby="erase-title">
+      <h2 id="erase-title">只銷毀我的發言？</h2>
+      <p>
+        你和在線成員的畫面會清除你在這個分頁先前送出的所有訊息。房間和其他人的發言都會保留。
+      </p>
+      <p>無法收回截圖、複製的內容或離線裝置上的副本。</p>
+      <form method="dialog">
+        <button autofocus>取消</button>
+        <button type="button" id="erase-confirm" class="red">
+          銷毀我的發言
+        </button>
+      </form>
     </dialog>
     <dialog id="ask">
       <h2>銷毀整個房間？</h2>

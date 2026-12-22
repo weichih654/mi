@@ -79,6 +79,79 @@ try {
   assert.ok(!(await c.locator("body").innerText()).includes("secret-甲"));
   await say(c, "secret-丙");
   await see(a, "secret-丙");
+  const twin = await open(url, "測試甲");
+  await see(twin, "測試乙");
+  await say(twin, "同名保留");
+  await see(a, "同名保留");
+  await say(a, "secret-before");
+  await see(c, "secret-before");
+  await a.fill("#text", "草稿");
+  await a.click("#erase");
+  await a.keyboard.press("Escape");
+  await see(b, "secret-before");
+  await b.emulateMedia({ reducedMotion: "reduce" });
+  async function erase(p) {
+    await p.click("#erase");
+    await p.click("#erase-confirm");
+  }
+  await b.evaluate(() => {
+    const verify = crypto.subtle.verify.bind(crypto.subtle);
+    const gate = new Promise((r) => (window.resumeVerification = r));
+    crypto.subtle.verify = async (...args) => {
+      window.blocked = true;
+      await gate;
+      return verify(...args);
+    };
+    window.melts = 0;
+    document.addEventListener("animationstart", (e) => {
+      if (e.animationName === "melt") window.melts++;
+    });
+  });
+  await a.evaluate(() => {
+    window.melts = 0;
+    document.addEventListener("animationstart", (e) => {
+      if (
+        e.animationName === "melt" &&
+        !e.target.closest("article").textContent
+      )
+        window.melts++;
+    });
+  });
+  const transient = await open(url, "短暫成員");
+  await see(a, "短暫成員");
+  await b.waitForFunction(() => window.blocked);
+  await erase(a);
+  await a.waitForFunction(() => window.melts > 0);
+  await transient.click("#leave");
+  await a
+    .locator("#members")
+    .getByText("短暫成員")
+    .waitFor({ state: "detached" });
+  await b.evaluate(() => window.resumeVerification());
+  for (const p of [a, b, c, twin]) {
+    await p
+      .getByText("secret-before", { exact: true })
+      .waitFor({ state: "detached" });
+    assert.ok(!(await p.innerText("#messages")).includes("secret-甲"));
+    await see(p, "同名保留");
+    assert.equal(await p.isVisible("#chat"), true);
+  }
+  assert.equal(await b.evaluate(() => window.melts), 0);
+  assert.equal(await a.inputValue("#text"), "草稿");
+  await see(a, "secret-丙");
+  await say(a, "secret-after");
+  await see(b, "secret-after");
+  await twin.click("#leave");
+  await a.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await a.waitForSelector("#chat");
+  await erase(a);
+  await b
+    .getByText("secret-after", { exact: true })
+    .waitFor({ state: "detached" });
+  await see(b, "同名保留");
+  assert.ok(
+    !frames.some((f) => f.includes("eraseMine") || f.includes("同名保留")),
+  );
   await a.click("#leave");
   await b
     .locator("#members")
