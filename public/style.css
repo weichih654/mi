@@ -702,13 +702,3 @@ footer button {
   opacity: 0;
   visibility: hidden;
 }
-@media (prefers-reduced-motion: no-preference) {
-  #messages article > .mask-fade::after {
-    transition: opacity 400ms ease-out;
-  }
-  .mask-fade .message-content {
-    transition:
-      opacity 400ms ease-out,
-      visibility 0s 400ms;
-  }
-}

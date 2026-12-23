@@ -202,6 +202,13 @@ try {
   const first = messageContent(b).filter({ hasText: "mask-first" });
   await first.waitFor();
   await new Promise((resolve) => setTimeout(resolve, 750));
+  const firstOpacity = await first.evaluate((el) =>
+    Number(getComputedStyle(el).opacity),
+  );
+  assert.ok(
+    firstOpacity > 0 && firstOpacity < 1,
+    "Opacity should decrease during the first second",
+  );
   await say(a, "mask-second");
   const second = messageContent(b).filter({ hasText: "mask-second" });
   await second.waitFor();
@@ -224,6 +231,10 @@ try {
   );
   assert.ok(Date.now() - firstSentAt >= 2900);
   assert.equal(await first.evaluate((el) => el.inert), true);
+  assert.equal(
+    await first.evaluate((el) => Number(getComputedStyle(el).opacity)),
+    0,
+  );
   assert.equal(await second.evaluate((el) => el.inert), false);
   await mask.uncheck();
   await first.waitFor();

@@ -10,6 +10,7 @@ const $ = (id) => document.getElementById(id);
 const show = (v) => ($("status").textContent = v);
 const pending = new Map();
 const pendingMasks = new Map();
+const maskDurationMs = 3000;
 let imageDraft;
 let preparingImage = false;
 let currentBatch, erasing, notice;
@@ -366,31 +367,40 @@ function run(s, fn) {
       if (s === socket) finish("無法驗證安全連線，已離開房間");
     });
 }
-function clearMaskTimers() {
-  for (const entry of pendingMasks.values()) clearTimeout(entry.timer);
-  pendingMasks.clear();
-}
-function setMask(content, masked, fade = false) {
-  content.parentElement.classList.toggle("mask-fade", fade);
-  content.parentElement.classList.toggle("masked", masked);
-  content.inert = masked;
-}
-function applyPendingMask(content, fade) {
+function cancelPendingMask(content) {
   const entry = pendingMasks.get(content);
   if (!entry) return;
   clearTimeout(entry.timer);
+  entry.animation?.cancel();
   pendingMasks.delete(content);
-  if (content.isConnected && $("mask-messages").checked)
-    setMask(content, true, fade);
+}
+function clearMaskTimers() {
+  for (const content of pendingMasks.keys()) cancelPendingMask(content);
+}
+function setMask(content, masked) {
+  content.parentElement.classList.toggle("masked", masked);
+  content.inert = masked;
+}
+function applyPendingMask(content) {
+  if (content.isConnected && $("mask-messages").checked) setMask(content, true);
+  cancelPendingMask(content);
+}
+function startMessageFade(content) {
+  const deadline = Date.now() + maskDurationMs;
+  const animation = matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? null
+    : content.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: maskDurationMs,
+        easing: "linear",
+        fill: "forwards",
+      });
+  const timer = setTimeout(() => applyPendingMask(content), maskDurationMs);
+  pendingMasks.set(content, { deadline, timer, animation });
 }
 function dissolveMessages(nodes) {
   for (const node of nodes) {
     delete node.dataset.author;
-    const content = node.querySelector(".message-content");
-    const entry = pendingMasks.get(content);
-    if (!entry) continue;
-    clearTimeout(entry.timer);
-    pendingMasks.delete(content);
+    cancelPendingMask(node.querySelector(".message-content"));
   }
   dissolve(nodes);
 }
@@ -418,15 +428,7 @@ function line(name, value, mine = false, tag, image, author) {
     if (value) content.append(value);
     div.append(content);
     el.append(div);
-    if ($("mask-messages").checked) {
-      pendingMasks.set(content, {
-        deadline: Date.now() + 3000,
-        timer: setTimeout(
-          () => applyPendingMask(content, !document.hidden),
-          3000,
-        ),
-      });
-    }
+    if ($("mask-messages").checked) startMessageFade(content);
   }
   if (mine) el.className = "mine";
   if (author) el.dataset.author = author;
@@ -687,7 +689,7 @@ document.addEventListener("visibilitychange", () => {
   $("chat").hidden = true;
   if (!document.hidden && socket?.readyState === 1) {
     for (const [content, entry] of pendingMasks)
-      if (entry.deadline <= Date.now()) applyPendingMask(content, false);
+      if (entry.deadline <= Date.now()) applyPendingMask(content);
     if (Date.now() - last > 15000) return disconnect();
     socket.send(JSON.stringify({ t: "ping" }));
   }
