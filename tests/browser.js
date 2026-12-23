@@ -201,9 +201,38 @@ try {
     await firstMessage(p)
       .getByText(/^[12] 秒$/)
       .waitFor();
+  const firstTimer = firstMessage(b).getByRole("timer");
+  assert.ok(
+    await firstTimer.evaluate((el) => {
+      const timer = getComputedStyle(el);
+      const name = getComputedStyle(el.previousElementSibling);
+      return (
+        parseFloat(timer.fontSize) < parseFloat(name.fontSize) &&
+        timer.color !== name.color
+      );
+    }),
+  );
+  const firstBubble = firstMessage(b).locator("div");
+  const firstDuration = await firstBubble.evaluate(
+    (el) => el.getAnimations()[0]?.effect.getTiming().duration,
+  );
+  assert.ok(firstDuration > 0 && firstDuration <= 2000);
+  await b.waitForFunction(() => {
+    const bubble = [
+      ...document.querySelectorAll("#messages article > div"),
+    ].find((el) => el.textContent === "timed-first");
+    const opacity = bubble && Number(getComputedStyle(bubble).opacity);
+    return opacity > 0 && opacity < 0.95;
+  });
   await seconds.selectOption("5");
   await say(a, "timed-second");
   await see(b, "timed-second");
+  const secondDuration = await b
+    .getByText("timed-second", { exact: true })
+    .evaluate(
+      (el) => el.parentElement.getAnimations()[0]?.effect.getTiming().duration,
+    );
+  assert.ok(secondDuration > firstDuration && secondDuration <= 5000);
   await timed.uncheck();
   for (const p of [a, b]) await firstMessage(p).waitFor({ state: "detached" });
   await see(b, "timed-second");
@@ -386,6 +415,12 @@ try {
       })
       .locator("img");
   for (const p of [a, b]) await timedImage(p).waitFor();
+  assert.equal(
+    await timedImage(b).evaluate(
+      (img) => img.closest("div").getAnimations().length,
+    ),
+    0,
+  );
   await timed.uncheck();
   for (const p of [a, b]) {
     await timedImage(p).waitFor({ state: "detached" });

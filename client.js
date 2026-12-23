@@ -374,9 +374,11 @@ function connect(password = "") {
       if (erasing && msg.seq === erasing) return completeErase(msg.seq, true);
       const value = pending.get(msg.seq);
       if (value) {
-        const expiresAt =
-          value.ttlSeconds && msg.localSentAt + value.ttlSeconds * 1000;
-        line(nick, value.text, true, undefined, value.image, me, expiresAt);
+        const expiry = value.ttlSeconds && {
+          sentAt: msg.localSentAt,
+          seconds: value.ttlSeconds,
+        };
+        line(nick, value.text, true, undefined, value.image, me, expiry);
         pending.delete(msg.seq);
         refreshErase();
       }
@@ -442,15 +444,17 @@ function applyPendingMask(content) {
   if (content.isConnected && $("mask-messages").checked) setMask(content, true);
   cancelPendingMask(content);
 }
+function fadeMessage(element, duration, opacity = 1) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  return element.animate([{ opacity }, { opacity: 0 }], {
+    duration,
+    easing: "linear",
+    fill: "forwards",
+  });
+}
 function startMessageFade(content) {
   const deadline = Date.now() + maskDurationMs;
-  const animation = matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? null
-    : content.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: maskDurationMs,
-        easing: "linear",
-        fill: "forwards",
-      });
+  const animation = fadeMessage(content, maskDurationMs);
   const timer = setTimeout(() => applyPendingMask(content), maskDurationMs);
   pendingMasks.set(content, { deadline, timer, animation });
 }
@@ -458,6 +462,7 @@ function stopMessageExpiry(node) {
   const entry = expiringMessages.get(node);
   if (!entry) return;
   clearTimeout(entry.timer);
+  entry.animation?.cancel();
   expiringMessages.delete(node);
 }
 function updateMessageExpiry(node) {
@@ -476,18 +481,24 @@ function updateMessageExpiry(node) {
   const label = Math.ceil(left / 1000) + " 秒";
   if (entry.label.textContent !== label) entry.label.textContent = label;
 }
-function trackMessageExpiry(node, expiresAt) {
+function trackMessageExpiry(node, bubble, expiresAt, duration) {
   const label = document.createElement("small");
   label.className = "message-countdown";
   label.setAttribute("role", "timer");
-  node.append(label);
+  node.firstElementChild.after(label);
   const remaining = Math.max(0, expiresAt - Date.now());
+  const animation = fadeMessage(
+    bubble,
+    remaining,
+    Math.min(1, remaining / duration),
+  );
   const timer = setTimeout(() => updateMessageExpiry(node), remaining);
   expiringMessages.set(node, {
     label,
     expiresAt,
     monotonicEnd: performance.now() + remaining,
     timer,
+    animation,
   });
 }
 function dissolveMessages(nodes) {
@@ -503,13 +514,14 @@ $("mask-messages").onchange = (event) => {
   for (const content of $("messages").querySelectorAll(".message-content"))
     setMask(content, event.target.checked);
 };
-function line(name, value, mine = false, tag, image, author, expiresAt) {
+function line(name, value, mine = false, tag, image, author, expiry) {
+  const duration = expiry && expiry.seconds * 1000;
+  const expiresAt = expiry && expiry.sentAt + duration;
   if (stopped || (expiresAt && expiresAt <= Date.now())) return;
   const el = document.createElement("article");
   const label = document.createElement("small");
   label.textContent = name;
   el.append(label);
-  if (expiresAt) trackMessageExpiry(el, expiresAt);
   if (value || image) {
     const div = document.createElement("div");
     const content = document.createElement("span");
@@ -523,6 +535,7 @@ function line(name, value, mine = false, tag, image, author, expiresAt) {
     if (value) content.append(value);
     div.append(content);
     el.append(div);
+    if (expiresAt) trackMessageExpiry(el, div, expiresAt, duration);
     if ($("mask-messages").checked) startMessageFade(content);
   }
   if (mine) el.className = "mine";
@@ -646,8 +659,8 @@ async function receive(s, msg) {
           (text || image) &&
           (timed || (v.ttlSeconds === undefined && !msg.timed))
         ) {
-          const expiresAt = timed
-            ? msg.localSentAt + v.ttlSeconds * 1000
+          const expiry = timed
+            ? { sentAt: msg.localSentAt, seconds: v.ttlSeconds }
             : undefined;
           line(
             names.get(msg.from),
@@ -656,7 +669,7 @@ async function receive(s, msg) {
             v.tag,
             image,
             msg.from,
-            expiresAt,
+            expiry,
           );
         }
       }
