@@ -151,7 +151,12 @@ export async function group(secret, room, rev, ids, me, post) {
         message: enc(JSON.stringify(value)),
       });
       advance(res);
-      post({ t: "data", seq, body: pack(res.message) });
+      post({
+        t: "data",
+        seq,
+        body: pack(res.message),
+        timed: value?.ttlSeconds !== undefined ? true : undefined,
+      });
     },
   };
 }

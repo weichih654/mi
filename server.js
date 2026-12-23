@@ -80,10 +80,12 @@ export function serve(port = 8080, now = Date.now) {
     if (c.readyState === 1) c.send(JSON.stringify(m));
   }
   function broadcast(r, m, except) {
-    for (const c of r.clients) if (c !== except) send(c, m);
+    for (const c of r.clients)
+      if (c !== except && (!m.timed || c.timedMessages)) send(c, m);
   }
   function clock(r, at = now()) {
     return {
+      now: at,
       minutes: r.minutes,
       left: r.until - at,
       resetUsed: r.resetUsed,
@@ -204,6 +206,7 @@ export function serve(port = 8080, now = Date.now) {
     c.resume = active || returning ? m.resume : id();
     room.clients.add(c);
     c.joined = true;
+    c.timedMessages = m.timedMessages === true;
     send(c, {
       t: "in",
       id: c.id,
@@ -285,7 +288,7 @@ export function serve(port = 8080, now = Date.now) {
         typeof m.body === "string" &&
         m.body.length <= 60000
       )
-        send(c, { t: "ack", seq: m.seq });
+        send(c, { t: "ack", seq: m.seq, sentAt: at });
       if (
         !["package", "welcome", "data"].includes(m.t) ||
         typeof m.body !== "string" ||
@@ -313,6 +316,8 @@ export function serve(port = 8080, now = Date.now) {
           rev: r.rev,
           from: c.id,
           body: m.body,
+          sentAt: m.t === "data" ? at : undefined,
+          timed: m.t === "data" && m.timed === true ? true : undefined,
           tag: m.t === "package" ? m.tag : undefined,
         },
         c,

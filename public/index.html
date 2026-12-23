@@ -156,6 +156,24 @@
         <img alt="待傳送的圖片" />
         <button type="button" id="remove-image">移除圖片</button>
       </div>
+      <div class="message-expiry-settings">
+        <label class="mask-toggle">
+          <input id="timed-messages" type="checkbox" autocomplete="off" />
+          我的訊息自動銷毀
+        </label>
+        <select id="message-expiry-seconds" aria-label="自動銷毀秒數" disabled>
+          <option value="1">1 秒</option>
+          <option value="2">2 秒</option>
+          <option value="3">3 秒</option>
+          <option value="4">4 秒</option>
+          <option value="5">5 秒</option>
+          <option value="6">6 秒</option>
+          <option value="7">7 秒</option>
+          <option value="8">8 秒</option>
+          <option value="9">9 秒</option>
+          <option value="10" selected>10 秒</option>
+        </select>
+      </div>
       <form id="compose">
         <input
           type="file"

@@ -29,6 +29,7 @@ test("max image message fits the relay limit after MLS and base64 encoding", asy
   );
   await client.write({
     image,
+    ttlSeconds: 10,
     name: "測".repeat(24),
     tag: "a".repeat(44),
   });

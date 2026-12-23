@@ -10,6 +10,13 @@ const $ = (id) => document.getElementById(id);
 const show = (v) => ($("status").textContent = v);
 const pending = new Map();
 const pendingMasks = new Map();
+const expiringMessages = new Map();
+let relayClockOffset;
+const validLifetime = (seconds) =>
+  Number.isInteger(seconds) && seconds >= 1 && seconds <= 10;
+$("timed-messages").onchange = (event) => {
+  $("message-expiry-seconds").disabled = !event.target.checked;
+};
 const maskDurationMs = 3000;
 let imageDraft;
 let preparingImage = false;
@@ -234,6 +241,7 @@ function finish(reason = "房間已結束或連結無效") {
   $("home").hidden = $("chat").hidden = true;
   $("members").replaceChildren();
   clearMaskTimers();
+  for (const node of expiringMessages.keys()) stopMessageExpiry(node);
   $("messages").replaceChildren();
   $("nick").value = "";
   $("room-password").value = "";
@@ -339,6 +347,7 @@ function connect(password = "") {
     const admission = room
       ? { t: "join", room, proof, resume }
       : { t: "create", proof, minutes: selectedMinutes() };
+    admission.timedMessages = true;
     if (password) admission.password = password;
     password = "";
     s.send(JSON.stringify(admission));
@@ -346,6 +355,14 @@ function connect(password = "") {
   s.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (s !== socket || stopped) return;
+    const receivedAt = Date.now();
+    if (Number.isFinite(msg.now)) relayClockOffset = receivedAt - msg.now;
+    if (msg.t === "data" || msg.t === "ack") {
+      msg.localSentAt =
+        Number.isFinite(msg.sentAt) && Number.isFinite(relayClockOffset)
+          ? Math.min(receivedAt, msg.sentAt + relayClockOffset)
+          : receivedAt;
+    }
     if (["in", "reset", "pong"].includes(msg.t)) sync(msg);
     if (msg.t === "reset") return;
     if (msg.t === "roster") {
@@ -357,7 +374,9 @@ function connect(password = "") {
       if (erasing && msg.seq === erasing) return completeErase(msg.seq, true);
       const value = pending.get(msg.seq);
       if (value) {
-        line(nick, value.text, true, undefined, value.image, me);
+        const expiresAt =
+          value.ttlSeconds && msg.localSentAt + value.ttlSeconds * 1000;
+        line(nick, value.text, true, undefined, value.image, me, expiresAt);
         pending.delete(msg.seq);
         refreshErase();
       }
@@ -435,9 +454,46 @@ function startMessageFade(content) {
   const timer = setTimeout(() => applyPendingMask(content), maskDurationMs);
   pendingMasks.set(content, { deadline, timer, animation });
 }
+function stopMessageExpiry(node) {
+  const entry = expiringMessages.get(node);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  expiringMessages.delete(node);
+}
+function updateMessageExpiry(node) {
+  const entry = expiringMessages.get(node);
+  if (!entry) return;
+  const left = Math.min(
+    entry.expiresAt - Date.now(),
+    entry.monotonicEnd - performance.now(),
+  );
+  if (left <= 0) {
+    cancelPendingMask(node.querySelector(".message-content"));
+    stopMessageExpiry(node);
+    node.remove();
+    return;
+  }
+  const label = Math.ceil(left / 1000) + " 秒";
+  if (entry.label.textContent !== label) entry.label.textContent = label;
+}
+function trackMessageExpiry(node, expiresAt) {
+  const label = document.createElement("small");
+  label.className = "message-countdown";
+  label.setAttribute("role", "timer");
+  node.append(label);
+  const remaining = Math.max(0, expiresAt - Date.now());
+  const timer = setTimeout(() => updateMessageExpiry(node), remaining);
+  expiringMessages.set(node, {
+    label,
+    expiresAt,
+    monotonicEnd: performance.now() + remaining,
+    timer,
+  });
+}
 function dissolveMessages(nodes) {
   for (const node of nodes) {
     delete node.dataset.author;
+    stopMessageExpiry(node);
     cancelPendingMask(node.querySelector(".message-content"));
   }
   dissolve(nodes);
@@ -447,12 +503,13 @@ $("mask-messages").onchange = (event) => {
   for (const content of $("messages").querySelectorAll(".message-content"))
     setMask(content, event.target.checked);
 };
-function line(name, value, mine = false, tag, image, author) {
-  if (stopped) return;
+function line(name, value, mine = false, tag, image, author, expiresAt) {
+  if (stopped || (expiresAt && expiresAt <= Date.now())) return;
   const el = document.createElement("article");
   const label = document.createElement("small");
   label.textContent = name;
   el.append(label);
+  if (expiresAt) trackMessageExpiry(el, expiresAt);
   if (value || image) {
     const div = document.createElement("div");
     const content = document.createElement("span");
@@ -473,6 +530,7 @@ function line(name, value, mine = false, tag, image, author) {
   if (typeof tag === "string" && tag.length === 44) el.dataset.tag = tag;
   const log = $("messages");
   log.append(el);
+  if (expiresAt) updateMessageExpiry(el);
   log.scrollTop = log.scrollHeight;
 }
 function members() {
@@ -583,8 +641,24 @@ async function receive(s, msg) {
         const text =
           typeof v.text === "string" && v.text.length <= 4096 ? v.text : "";
         const image = isChatImage(v.image) ? v.image : undefined;
-        if (text || image)
-          line(names.get(msg.from), text, false, v.tag, image, msg.from);
+        const timed = validLifetime(v.ttlSeconds);
+        if (
+          (text || image) &&
+          (timed || (v.ttlSeconds === undefined && !msg.timed))
+        ) {
+          const expiresAt = timed
+            ? msg.localSentAt + v.ttlSeconds * 1000
+            : undefined;
+          line(
+            names.get(msg.from),
+            text,
+            false,
+            v.tag,
+            image,
+            msg.from,
+            expiresAt,
+          );
+        }
       }
     }
     if (was) return;
@@ -660,6 +734,11 @@ $("compose").onsubmit = (e) => {
   if (!imageDraft && text.length > 4096)
     return notifyErase("訊息太長，請縮短後再傳送");
   const value = imageDraft ? { image: imageDraft } : { text };
+  if ($("timed-messages").checked) {
+    const seconds = Number($("message-expiry-seconds").value);
+    if (!validLifetime(seconds)) return notifyErase("請選擇 1 到 10 秒");
+    value.ttlSeconds = seconds;
+  }
   if (erasing) return notifyErase("正在銷毀先前發言，請稍候");
   if (!currentBatch && previous.size >= 64)
     return notifyErase("請先重試銷毀我的發言");
@@ -672,13 +751,15 @@ $("compose").onsubmit = (e) => {
   setTimeout(() => {
     const unsent = pending.get(id);
     if (pending.delete(id) && !stopped) {
-      line(
-        "未確認送達，請重新傳送",
-        unsent.text,
-        true,
-        undefined,
-        unsent.image,
-      );
+      if (unsent.ttlSeconds) notifyErase("未確認限時訊息送達");
+      else
+        line(
+          "未確認送達，請重新傳送",
+          unsent.text,
+          true,
+          undefined,
+          unsent.image,
+        );
       refreshErase();
     }
   }, 5000);
@@ -707,6 +788,7 @@ setInterval(() => {
   if (left() <= 0 || (retry && Date.now() >= retry)) return finish();
   $("timer").textContent = formatTime(left());
   $("timer").className = left() < 60000 ? "red" : "";
+  for (const node of expiringMessages.keys()) updateMessageExpiry(node);
 }, 200);
 addEventListener("pagehide", () => finish("已離開房間"));
 function disconnect() {
@@ -726,6 +808,7 @@ document.addEventListener("visibilitychange", () => {
   validating = true;
   $("chat").hidden = true;
   if (!document.hidden && socket?.readyState === 1) {
+    for (const node of expiringMessages.keys()) updateMessageExpiry(node);
     for (const [content, entry] of pendingMasks)
       if (entry.deadline <= Date.now()) applyPendingMask(content);
     if (Date.now() - last > 15000) return disconnect();

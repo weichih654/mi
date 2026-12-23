@@ -184,6 +184,34 @@ try {
     assert.match(await p.innerText("#timer"), /^00:0(5:00|4:[0-5]\d)$/);
   await say(a, "<script>secret-甲</script>");
   await see(b, "<script>secret-甲</script>");
+  const timed = a.getByRole("checkbox", { name: "我的訊息自動銷毀" });
+  await timed.check({ timeout: 2500 });
+  const seconds = a.getByLabel("自動銷毀秒數");
+  assert.deepEqual(
+    await seconds
+      .locator("option")
+      .evaluateAll((options) => options.map((o) => Number(o.value))),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  );
+  await seconds.selectOption("2");
+  await say(a, "timed-first");
+  const firstMessage = (p) =>
+    p.locator("#messages article").filter({ hasText: "timed-first" });
+  for (const p of [a, b])
+    await firstMessage(p)
+      .getByText(/^[12] 秒$/)
+      .waitFor();
+  await seconds.selectOption("5");
+  await say(a, "timed-second");
+  await see(b, "timed-second");
+  await timed.uncheck();
+  for (const p of [a, b]) await firstMessage(p).waitFor({ state: "detached" });
+  await see(b, "timed-second");
+  await b
+    .getByText("timed-second", { exact: true })
+    .waitFor({ state: "detached" });
+  await see(b, "<script>secret-甲</script>");
+
   const mask = b.getByRole("checkbox", { name: "遮蔽訊息" });
   const earlier = b.getByText("<script>secret-甲</script>", { exact: true });
   const messageContent = (p) => p.locator("#messages .message-content");
@@ -341,6 +369,29 @@ try {
   assert.equal(await a.locator("#messages img").isVisible(), true);
   await mask.uncheck();
   await b.locator("#messages img").waitFor();
+  await timed.check();
+  await seconds.selectOption("2");
+  await a.locator("#image-file").setInputFiles({
+    name: "timed.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(previewSrc.split(",")[1], "base64"),
+  });
+  await a.waitForSelector("#image-preview img");
+  await a.click("#send");
+  const timedImage = (p) =>
+    p
+      .locator("#messages article")
+      .filter({
+        has: p.getByRole("timer"),
+      })
+      .locator("img");
+  for (const p of [a, b]) await timedImage(p).waitFor();
+  await timed.uncheck();
+  for (const p of [a, b]) {
+    await timedImage(p).waitFor({ state: "detached" });
+    assert.equal(await p.locator("#messages img").count(), 1);
+  }
+  assert.equal(await a.innerText("#text"), "另外保留的文字");
   assert.ok(!frames.some((f) => f.includes("data:image/")));
   await a.fill("#text", "草稿");
   await a.click("#erase");

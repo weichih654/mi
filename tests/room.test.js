@@ -287,3 +287,31 @@ test("password attempt limit expires without extending the room", async (t) => {
   assert.equal(guest.reply.left, 270000);
   assert.equal(Object.hasOwn(guest.reply, "password"), false);
 });
+
+test("timed messages are timestamped and forwarded only to supporting clients", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const sender = await enter({ t: "create", proof, timedMessages: true });
+  const modern = await enter({ ...sender.join, timedMessages: true });
+  const legacy = await enter(sender.join);
+  let legacySawData = false;
+  legacy.c.on("message", (raw) => {
+    if (JSON.parse(raw).t === "data") legacySawData = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const rev = sender.getRev();
+  sender.c.send(
+    JSON.stringify({ t: "package", body: "opaque", tag: "a".repeat(44), rev }),
+  );
+  advance(125);
+  const delivered = eventOf(modern.c, "data");
+  const accepted = eventOf(sender.c, "ack");
+  sender.c.send(
+    JSON.stringify({ t: "data", body: "opaque", timed: true, seq: 1, rev }),
+  );
+  assert.equal((await accepted).sentAt, 125);
+  assert.equal((await delivered).sentAt, 125);
+  const barrier = eventOf(legacy.c, "pong");
+  legacy.c.send(JSON.stringify({ t: "ping" }));
+  assert.equal((await barrier).now, 125);
+  assert.equal(legacySawData, false);
+});
