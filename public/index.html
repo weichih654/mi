@@ -136,7 +136,14 @@
       <section class="bar">
         <div class="countdown">
           <span>本聊天室將在</span>
-          <span><time id="timer">02:00:00</time> 後自動銷毀…</span>
+          <span>
+            <span class="timer-frame"
+              ><time id="timer">02:00:00</time
+              ><span id="timer-pulse" aria-hidden="true"></span
+            ></span>
+            後自動銷毀…
+          </span>
+          <small id="countdown-warning" role="status"></small>
         </div>
         <button id="copy">複製邀請連結</button>
       </section>

@@ -226,6 +226,42 @@ document.addEventListener("pointerdown", (event) => {
   )
     showEmojiPanel(false);
 });
+const roomCountdownPhases = [
+  { seconds: 10, name: "final", warning: "最後十秒" },
+  { seconds: 60, name: "critical", warning: "最後一分鐘" },
+  { seconds: 300, name: "imminent", warning: "即將銷毀" },
+  { seconds: 600, name: "warning", warning: "" },
+];
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let roomPulse;
+reducedMotion.addEventListener("change", () => roomPulse?.cancel());
+
+function updateRoomCountdown(ms) {
+  const timer = $("timer");
+  const time = formatTime(ms);
+  const seconds = Math.ceil(ms / 1000);
+  const phase = roomCountdownPhases.find((item) => seconds <= item.seconds);
+  const phaseName = phase?.name ?? "normal";
+  const tick = timer.textContent !== time;
+  if (tick) timer.textContent = time;
+  if (timer.dataset.phase !== phaseName) {
+    timer.dataset.phase = phaseName;
+    $("countdown-warning").textContent = phase?.warning ?? "";
+    roomPulse?.cancel();
+  }
+  if (
+    tick &&
+    phaseName === "final" &&
+    !document.hidden &&
+    !reducedMotion.matches
+  ) {
+    roomPulse?.cancel();
+    roomPulse = $("timer-pulse").animate([{ opacity: 0.75 }, { opacity: 0 }], {
+      duration: 200,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+    });
+  }
+}
 let resetUsed = false;
 function sync(msg) {
   const { left: ms, minutes, canReset } = msg;
@@ -239,7 +275,7 @@ function sync(msg) {
   deadline = Math.min(deadline, Date.now() + ms);
   mono = Math.min(mono, performance.now() + ms);
   last = Date.now();
-  $("timer").textContent = formatTime(Math.max(0, left()));
+  updateRoomCountdown(Math.max(0, left()));
   $("reset").disabled = !canReset;
   $("reset").textContent = resetUsed
     ? "已重設"
@@ -288,6 +324,7 @@ $("copy").onclick = async () => {
 function finish(reason = "房間已結束或連結無效") {
   if (stopped) return;
   stopped = true;
+  roomPulse?.cancel();
   pending.clear();
   eraseTarget = erasingMessage = null;
   clearImageDraft();
@@ -932,8 +969,7 @@ setInterval(() => {
 setInterval(() => {
   if (stopped || !isFinite(deadline)) return;
   if (left() <= 0 || (retry && Date.now() >= retry)) return finish();
-  $("timer").textContent = formatTime(left());
-  $("timer").className = left() < 60000 ? "red" : "";
+  updateRoomCountdown(left());
   for (const node of messageTimers.keys()) updateMessageTimer(node);
 }, 200);
 addEventListener("pagehide", () => finish("已離開房間"));

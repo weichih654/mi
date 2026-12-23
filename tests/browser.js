@@ -118,6 +118,8 @@ async function open(url, name, mobile = false, expired = false) {
 }
 try {
   const a = await open(base, "測試甲", true);
+  await a.locator('#timer[data-phase="imminent"]').waitFor({ timeout: 2500 });
+  assert.equal(await a.innerText("#countdown-warning"), "即將銷毀");
   await a.click("#why");
   await a.waitForSelector("dialog[open]");
   await a.keyboard.press("Escape");
@@ -787,6 +789,76 @@ try {
   await d.waitForSelector("#end");
   await d.goto(url.split("#")[0]);
   await d.waitForSelector("#end");
+  const clockPage = await browser.newPage({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 320, height: 720 },
+  });
+  await clockPage.goto(base);
+  await clockPage
+    .locator("#duration label")
+    .filter({
+      has: clockPage.locator('input[name="minutes"][value="15"]'),
+    })
+    .click();
+  await clockPage.fill("#nick", "倒數階段測試");
+  await clockPage.click("#enter");
+  await clockPage.waitForSelector("#chat");
+  await clockPage.locator('#timer[data-phase="normal"]').waitFor();
+  await clockPage.evaluate(() => {
+    const systemNow = performance.now.bind(performance);
+    window.roomTimeOffset = 0;
+    performance.now = () => systemNow() + window.roomTimeOffset;
+  });
+  const advanceRoomClock = (seconds) =>
+    clockPage.evaluate(
+      (value) => {
+        window.roomTimeOffset = value * 1000;
+      },
+      60 * 15 - seconds,
+    );
+  const assertPhase = async (seconds, phase, warning) => {
+    await advanceRoomClock(seconds);
+    await clockPage.locator(`#timer[data-phase="${phase}"]`).waitFor();
+    assert.equal(await clockPage.innerText("#countdown-warning"), warning);
+  };
+  await assertPhase(590, "warning", "");
+  await assertPhase(290, "imminent", "即將銷毀");
+  await assertPhase(55, "critical", "最後一分鐘");
+  await assertPhase(9, "final", "最後十秒");
+  await clockPage.waitForFunction(
+    () => document.querySelector("#timer-pulse").getAnimations().length > 0,
+  );
+  await clockPage.emulateMedia({ reducedMotion: "reduce" });
+  await clockPage.waitForFunction(
+    () => document.querySelector("#timer-pulse").getAnimations().length === 0,
+  );
+  assert.equal(
+    await clockPage
+      .locator("#timer-pulse")
+      .evaluate((el) => getComputedStyle(el).opacity),
+    "0",
+  );
+  assert.notEqual(
+    await clockPage
+      .locator(".timer-frame")
+      .evaluate((el) => getComputedStyle(el).borderTopColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  assert.ok(
+    await clockPage.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  if (process.env.PREVIEW)
+    await clockPage.screenshot({ path: ".local/room-countdown-final.png" });
+  await clockPage.click("#reset");
+  await clockPage.click("#reset-confirm");
+  await clockPage
+    .locator("#reset:disabled")
+    .filter({ hasText: "已重設" })
+    .waitFor();
+  await clockPage.locator('#timer[data-phase="normal"]').waitFor();
+  await clockPage.click("#leave");
   const password = "用於測試的房間密碼";
   const protectedOwner = await browser.newPage({
     ignoreHTTPSErrors: true,

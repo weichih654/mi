@@ -195,8 +195,7 @@ article div {
   border-radius: 7px 2px 7px 7px;
   text-align: left;
 }
-.red,
-#timer.red {
+.red {
   color: #ee948c;
 }
 #status {
@@ -487,6 +486,47 @@ footer button {
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
+.timer-frame {
+  position: relative;
+  display: inline-block;
+  padding-inline: 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+#timer-pulse {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border: 1px solid #f2a29a;
+  border-radius: inherit;
+  box-shadow: 0 0 7px #ee948c55;
+  opacity: 0;
+}
+#timer[data-phase="warning"] {
+  color: #c7ad81;
+}
+#timer[data-phase="imminent"] {
+  color: #dfa85d;
+}
+#timer[data-phase="critical"],
+#timer[data-phase="final"] {
+  color: #ee948c;
+  font-weight: 600;
+}
+.timer-frame:has(#timer[data-phase="final"]) {
+  border-color: #9d514d;
+}
+#countdown-warning {
+  display: block;
+  min-height: 1.4em;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #dfa85d;
+}
+.countdown:has(#timer:is([data-phase="critical"], [data-phase="final"]))
+  #countdown-warning {
+  color: #ee948c;
+}
 #copy {
   white-space: nowrap;
 }
@@ -494,7 +534,7 @@ footer button {
   .countdown {
     font-size: 13px;
   }
-  .countdown span {
+  .countdown > span {
     display: block;
   }
 }
