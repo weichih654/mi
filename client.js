@@ -45,17 +45,22 @@ function timedPresentation(value, sentAt) {
 const maskDurationMs = 3000;
 let imageDraft;
 let preparingImage = false;
-let currentBatch, erasing, notice;
+let currentBatch, erasing, erasingMessage, eraseTarget, notice;
 let leaving = false;
 const previous = new Set();
-function refreshErase() {
-  const ready =
+function canErase() {
+  return (
     !pending.size &&
     !erasing &&
+    !confirmed &&
     !$("send").disabled &&
     socket?.readyState === 1 &&
     mls?.ready &&
-    rev === latest;
+    rev === latest
+  );
+}
+function refreshErase() {
+  const ready = canErase();
   $("erase").disabled = !ready || !previous.size || leaving;
   $("leave").disabled = leaving;
   $("leave").textContent = leaving ? "正在清除發言…" : "離開房間";
@@ -72,12 +77,19 @@ function notifyErase(text) {
 }
 function completeErase(id, accepted) {
   if (id !== erasing || stopped) return;
-  erasing = null;
+  const message = erasingMessage;
+  erasing = erasingMessage = null;
   if (accepted) {
-    if (leaving) return finish("已離開房間");
-    previous.clear();
-    dissolveMessages([...$("messages").querySelectorAll("article.mine")]);
-    notifyErase("已清除我的發言，並通知在線成員");
+    if (message) {
+      if (message.isConnected && message.dataset.messageId)
+        dissolveMessages([message]);
+      notifyErase("已送出這則訊息的銷毀通知");
+    } else {
+      if (leaving) return finish("已離開房間");
+      previous.clear();
+      dissolveMessages([...$("messages").querySelectorAll("article.mine")]);
+      notifyErase("已清除我的發言，並通知在線成員");
+    }
   } else {
     notifyErase(
       leaving ? "尚未確認發言已清除，請再按一次離開房間" : "未確認銷毀，請重試",
@@ -86,22 +98,46 @@ function completeErase(id, accepted) {
   }
   refreshErase();
 }
-$("erase").onclick = () => $("erase-dialog").showModal();
-$("erase-confirm").onclick = () => {
-  $("erase-dialog").close();
-  if (!$("erase").disabled) requestErase();
+function showEraseDialog(message = null) {
+  eraseTarget = message;
+  $("erase-title").textContent = message
+    ? "銷毀這則訊息？"
+    : "只銷毀我的發言？";
+  $("erase-description").textContent = message
+    ? "你和在線成員的畫面會清除這則訊息，其他發言會保留。"
+    : "你和在線成員的畫面會清除你在這個分頁先前送出的所有訊息。房間和其他人的發言都會保留。";
+  $("erase-confirm").textContent = message ? "確認銷毀" : "銷毀我的發言";
+  $("erase-dialog").showModal();
+}
+$("erase").onclick = () => showEraseDialog();
+$("erase-dialog").onclose = () => {
+  if (!$("erase-dialog").open) eraseTarget = null;
 };
-function requestErase() {
+$("erase-confirm").onclick = () => {
+  const message = eraseTarget;
+  eraseTarget = null;
+  $("erase-dialog").close();
+  if (message) {
+    if (!message.isConnected || !message.dataset.messageId) return;
+    if (canErase() && !leaving) requestErase(message);
+    else notifyErase("請等連線或傳送完成再銷毀");
+  } else if (!$("erase").disabled) requestErase();
+};
+function requestErase(message = null) {
   const id = ++seq,
     at = rev;
   erasing = id;
-  currentBatch = null;
+  erasingMessage = message;
+  const control = message
+    ? { eraseOne: Number(message.dataset.messageId) }
+    : { eraseMine: [...previous] };
+  if (!message) currentBatch = null;
   refreshErase();
   setTimeout(() => completeErase(id, false), 5000);
   run(socket, async () => {
     if (at !== latest || !mls?.ready || erasing !== id)
       return completeErase(id, false);
-    await mls.write({ name: nick, eraseMine: [...previous] }, id);
+    await mls.write({ name: nick, ...control }, id);
   });
 }
 let latest,
@@ -253,6 +289,7 @@ function finish(reason = "房間已結束或連結無效") {
   if (stopped) return;
   stopped = true;
   pending.clear();
+  eraseTarget = erasingMessage = null;
   clearImageDraft();
   previous.clear();
   currentBatch = null;
@@ -401,7 +438,16 @@ function connect(password = "") {
       const value = pending.get(msg.seq);
       if (value) {
         const expiry = timedPresentation(value, msg.localSentAt);
-        line(nick, value.text, true, undefined, value.image, me, expiry);
+        line(
+          nick,
+          value.text,
+          true,
+          undefined,
+          value.image,
+          me,
+          expiry,
+          msg.seq,
+        );
         pending.delete(msg.seq);
         refreshErase();
       }
@@ -523,6 +569,8 @@ function updateMessageTimer(node) {
       return;
     }
     cancelPendingMask(content);
+    forgetMessage(node);
+    node.replaceChildren();
     node.remove();
     return;
   }
@@ -550,9 +598,14 @@ function trackMessageTimer(node, bubble, expiresAt, duration, mode) {
     animation,
   });
 }
+function forgetMessage(node) {
+  delete node.dataset.messageId;
+  if (eraseTarget === node) $("erase-dialog").close();
+}
 function dissolveMessages(nodes) {
   for (const node of nodes) {
     delete node.dataset.author;
+    forgetMessage(node);
     stopMessageTimer(node);
     cancelPendingMask(node.querySelector(".message-content"));
   }
@@ -563,7 +616,17 @@ $("mask-messages").onchange = (event) => {
   for (const content of $("messages").querySelectorAll(".message-content"))
     setMask(content, event.target.checked);
 };
-function line(name, value, mine = false, tag, image, author, expiry) {
+const validMessageId = (value) => Number.isSafeInteger(value) && value > 0;
+function line(
+  name,
+  value,
+  mine = false,
+  tag,
+  image,
+  author,
+  expiry,
+  messageId,
+) {
   const duration = expiry && expiry.seconds * 1000;
   const expiresAt = expiry && expiry.sentAt + duration;
   if (stopped || (expiry?.mode === "erase" && expiresAt <= Date.now())) return;
@@ -585,6 +648,18 @@ function line(name, value, mine = false, tag, image, author, expiry) {
     div.append(content);
     el.append(div);
     if (expiresAt) trackMessageTimer(el, div, expiresAt, duration, expiry.mode);
+    if (validMessageId(messageId)) {
+      el.dataset.messageId = String(messageId);
+      if (mine) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "message-erase-button";
+        button.textContent = "銷毀";
+        button.setAttribute("aria-label", "銷毀這則訊息");
+        button.onclick = () => showEraseDialog(el);
+        div.before(button);
+      }
+    }
     if ($("mask-messages").checked) startMessageFade(content);
   }
   if (mine) el.className = "mine";
@@ -609,7 +684,7 @@ function members() {
 function purgeMessages(predicate) {
   dissolveMessages(
     [...$("messages").querySelectorAll("article[data-author]")].filter((node) =>
-      predicate(node.dataset.author),
+      predicate(node.dataset.author, node.dataset.messageId),
     ),
   );
 }
@@ -699,6 +774,10 @@ async function receive(s, msg) {
             (node) => tags.has(node.dataset.tag),
           ),
         );
+      } else if (validMessageId(v.eraseOne)) {
+        purgeMessages(
+          (author, id) => author === msg.from && id === String(v.eraseOne),
+        );
       } else {
         const text =
           typeof v.text === "string" && v.text.length <= 4096 ? v.text : "";
@@ -718,6 +797,7 @@ async function receive(s, msg) {
             image,
             msg.from,
             expiry,
+            v.messageId,
           );
         }
       }
@@ -832,7 +912,10 @@ $("compose").onsubmit = (e) => {
     currentBatch = owner;
     previous.add(owner.proof);
     if (at === latest && mls?.ready)
-      await mls.write({ name: nick, ...value, tag: owner.tag }, id);
+      await mls.write(
+        { name: nick, ...value, tag: owner.tag, messageId: id },
+        id,
+      );
   });
 };
 setInterval(() => {

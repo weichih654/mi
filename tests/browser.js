@@ -131,6 +131,54 @@ try {
   }
   const see = (p, v) => p.getByText(v, { exact: true }).first().waitFor();
   await see(a, "測試乙");
+  await say(b, "其他成員的同序號訊息");
+  await see(a, "其他成員的同序號訊息");
+  await say(a, "同字不同則");
+  await say(a, "同字不同則");
+  const repeatedMessages = (p) =>
+    p.locator("#messages article").filter({ hasText: "同字不同則" });
+  await b.waitForFunction(
+    () =>
+      [
+        ...document.querySelectorAll("#messages article .message-content"),
+      ].filter((el) => el.textContent === "同字不同則").length === 2,
+  );
+  const eraseFirst = a
+    .getByRole("button", { name: "銷毀這則訊息", exact: true })
+    .first();
+  await eraseFirst.click({ timeout: 2500 });
+  await a
+    .getByRole("dialog", { name: "銷毀這則訊息？" })
+    .getByRole("button", { name: "取消" })
+    .click();
+  assert.equal(await repeatedMessages(b).count(), 2);
+  assert.equal(
+    await repeatedMessages(b)
+      .first()
+      .getByRole("button", { name: "銷毀這則訊息" })
+      .count(),
+    0,
+  );
+  await eraseFirst.click();
+  await a
+    .getByRole("dialog", { name: "銷毀這則訊息？" })
+    .getByRole("button", { name: "確認銷毀" })
+    .click();
+  await b.waitForFunction(
+    () =>
+      [
+        ...document.querySelectorAll("#messages article .message-content"),
+      ].filter((el) => el.textContent === "同字不同則").length === 1,
+  );
+  await a.waitForFunction(
+    () =>
+      [
+        ...document.querySelectorAll("#messages article .message-content"),
+      ].filter((el) => el.textContent === "同字不同則").length === 1,
+  );
+  await see(a, "其他成員的同序號訊息");
+  await see(b, "其他成員的同序號訊息");
+
   const editor = a.locator("#text.tiptap");
   await editor.waitFor({ timeout: 2500 });
   await editor.fill("第一行");
@@ -520,6 +568,37 @@ try {
     assert.equal(await p.locator("#messages img").count(), 2);
   }
   assert.equal(await a.innerText("#text"), "另外保留的文字");
+  await autoMask.check();
+  await maskSeconds.selectOption("1");
+  await a.locator("#image-file").setInputFiles({
+    name: "erase-one.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(previewSrc.split(",")[1], "base64"),
+  });
+  await a.waitForSelector("#image-preview img");
+  await a.click("#send");
+  await b.waitForFunction(
+    () => document.querySelectorAll("#messages img").length === 3,
+  );
+  await autoMask.uncheck();
+  const imageToErase = a
+    .locator("#messages article.mine")
+    .filter({ has: a.locator("img") })
+    .last();
+  await imageToErase
+    .getByRole("button", { name: "顯示", exact: true })
+    .waitFor();
+  assert.equal(await imageToErase.locator("img").isVisible(), false);
+  await imageToErase
+    .getByRole("button", { name: "銷毀這則訊息", exact: true })
+    .click();
+  await a
+    .getByRole("dialog", { name: "銷毀這則訊息？" })
+    .getByRole("button", { name: "確認銷毀" })
+    .click();
+  await b.waitForFunction(
+    () => document.querySelectorAll("#messages img").length === 2,
+  );
   assert.ok(!frames.some((f) => f.includes("data:image/")));
   await a.fill("#text", "草稿");
   await a.click("#erase");

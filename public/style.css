@@ -770,3 +770,9 @@ footer button {
     flex-basis: 100%;
   }
 }
+.message-erase-button {
+  margin-inline-start: 8px;
+  padding: 4px 7px;
+  color: #ee948c;
+  font-size: 11px;
+}
