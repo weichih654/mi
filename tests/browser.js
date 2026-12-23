@@ -241,7 +241,64 @@ try {
     .waitFor({ state: "detached" });
   await see(b, "<script>secret-甲</script>");
 
-  const mask = b.getByRole("checkbox", { name: "遮蔽訊息" });
+  const mask = b.getByRole("checkbox", { name: "遮蔽訊息（只有你的畫面）" });
+  const autoMask = a.getByRole("checkbox", {
+    name: "我的訊息自動遮蔽（雙方生效）",
+  });
+  await timed.check();
+  await autoMask.check({ timeout: 2500 });
+  assert.equal(await timed.isChecked(), false);
+  const maskSeconds = a.getByLabel("自動遮蔽秒數");
+  assert.deepEqual(
+    await maskSeconds
+      .locator("option")
+      .evaluateAll((options) => options.map((el) => Number(el.value))),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  );
+  const ownMask = a.getByRole("checkbox", { name: "遮蔽訊息（只有你的畫面）" });
+  await ownMask.check();
+  await maskSeconds.selectOption("5");
+  await say(a, "自動遮蔽測試");
+  const maskedArticle = (p) =>
+    p.locator("#messages article").filter({ hasText: "自動遮蔽測試" });
+  const maskedContent = (p) => maskedArticle(p).locator(".message-content");
+  for (const p of [a, b]) await maskedArticle(p).getByRole("timer").waitFor();
+  await autoMask.uncheck();
+  await maskedContent(a).waitFor({ state: "hidden" });
+  assert.equal(await maskedContent(b).isVisible(), true);
+  for (const p of [a, b]) {
+    await maskedContent(p).waitFor({ state: "hidden" });
+    await maskedArticle(p)
+      .getByRole("button", { name: "顯示", exact: true })
+      .waitFor();
+  }
+  assert.equal(
+    await maskedArticle(a)
+      .getByRole("button", { name: "顯示", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await ownMask.uncheck();
+  assert.equal(await maskedContent(a).isVisible(), false);
+  await maskedArticle(b)
+    .getByRole("button", { name: "顯示", exact: true })
+    .click();
+  await maskedContent(b).waitFor();
+  assert.equal(await maskedContent(a).isVisible(), false);
+  await maskedArticle(b)
+    .getByRole("button", { name: "再遮蔽", exact: true })
+    .click();
+  await maskedContent(b).waitFor({ state: "hidden" });
+  await mask.check();
+  assert.equal(
+    await maskedArticle(b)
+      .getByRole("button", { name: "顯示", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await mask.uncheck();
+  assert.equal(await maskedContent(b).isVisible(), false);
+
   const earlier = b.getByText("<script>secret-甲</script>", { exact: true });
   const messageContent = (p) => p.locator("#messages .message-content");
   const priorContent = b
@@ -398,6 +455,42 @@ try {
   assert.equal(await a.locator("#messages img").isVisible(), true);
   await mask.uncheck();
   await b.locator("#messages img").waitFor();
+  await autoMask.check();
+  await maskSeconds.selectOption("2");
+  await a.locator("#image-file").setInputFiles({
+    name: "auto-mask.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(previewSrc.split(",")[1], "base64"),
+  });
+  await a.waitForSelector("#image-preview img");
+  await a.click("#send");
+  const autoMaskedImage = (p) =>
+    p
+      .locator("#messages article")
+      .filter({
+        has: p.getByRole("button", { name: "顯示", exact: true }),
+      })
+      .locator("img");
+  const imageWithReveal = b
+    .locator("#messages article")
+    .filter({ has: b.locator("img") })
+    .getByRole("button", { name: "顯示", exact: true });
+  await imageWithReveal.waitFor();
+  assert.equal(await autoMaskedImage(b).isVisible(), false);
+  await imageWithReveal.click();
+  assert.equal(await b.locator("#messages img:visible").count(), 2);
+  await b
+    .locator("#messages article")
+    .filter({ has: b.locator("img") })
+    .getByRole("button", { name: "再遮蔽", exact: true })
+    .click();
+  await autoMask.uncheck();
+  await a
+    .locator("#messages article")
+    .filter({ has: a.locator("img") })
+    .getByRole("button", { name: "顯示", exact: true })
+    .click();
+  // The image remains part of the transcript even while its contents are masked.
   await timed.check();
   await seconds.selectOption("2");
   await a.locator("#image-file").setInputFiles({
@@ -424,7 +517,7 @@ try {
   await timed.uncheck();
   for (const p of [a, b]) {
     await timedImage(p).waitFor({ state: "detached" });
-    assert.equal(await p.locator("#messages img").count(), 1);
+    assert.equal(await p.locator("#messages img").count(), 2);
   }
   assert.equal(await a.innerText("#text"), "另外保留的文字");
   assert.ok(!frames.some((f) => f.includes("data:image/")));

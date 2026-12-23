@@ -81,7 +81,12 @@ export function serve(port = 8080, now = Date.now) {
   }
   function broadcast(r, m, except) {
     for (const c of r.clients)
-      if (c !== except && (!m.timed || c.timedMessages)) send(c, m);
+      if (
+        c !== except &&
+        (!m.timed || c.timedMessages) &&
+        (!m.timedMask || c.timedMask)
+      )
+        send(c, m);
   }
   function clock(r, at = now()) {
     return {
@@ -207,6 +212,7 @@ export function serve(port = 8080, now = Date.now) {
     room.clients.add(c);
     c.joined = true;
     c.timedMessages = m.timedMessages === true;
+    c.timedMask = m.timedMask === true;
     send(c, {
       t: "in",
       id: c.id,
@@ -318,6 +324,7 @@ export function serve(port = 8080, now = Date.now) {
           body: m.body,
           sentAt: m.t === "data" ? at : undefined,
           timed: m.t === "data" && m.timed === true ? true : undefined,
+          timedMask: m.t === "data" && m.timedMask === true ? true : undefined,
           tag: m.t === "package" ? m.tag : undefined,
         },
         c,

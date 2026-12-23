@@ -156,6 +156,7 @@ export async function group(secret, room, rev, ids, me, post) {
         seq,
         body: pack(res.message),
         timed: value?.ttlSeconds !== undefined ? true : undefined,
+        timedMask: value?.maskSeconds !== undefined ? true : undefined,
       });
     },
   };

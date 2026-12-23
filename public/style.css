@@ -729,7 +729,8 @@ footer button {
   align-items: center;
   gap: 8px;
 }
-#message-expiry-seconds {
+#message-expiry-seconds,
+#message-mask-seconds {
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
   background: #111a2a;
@@ -746,4 +747,26 @@ footer button {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.message-mask-button {
+  margin-inline-start: 8px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.message-mask-button:disabled {
+  cursor: default;
+}
+@media (max-width: 480px) {
+  .presence {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .presence .mask-toggle {
+    order: 1;
+    flex-basis: 100%;
+  }
 }

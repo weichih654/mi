@@ -10,13 +10,38 @@ const $ = (id) => document.getElementById(id);
 const show = (v) => ($("status").textContent = v);
 const pending = new Map();
 const pendingMasks = new Map();
-const expiringMessages = new Map();
+const messageTimers = new Map();
 let relayClockOffset;
 const validLifetime = (seconds) =>
   Number.isInteger(seconds) && seconds >= 1 && seconds <= 10;
-$("timed-messages").onchange = (event) => {
-  $("message-expiry-seconds").disabled = !event.target.checked;
-};
+const timedSettings = [
+  {
+    toggle: "timed-messages",
+    select: "message-expiry-seconds",
+    field: "ttlSeconds",
+  },
+  {
+    toggle: "auto-mask-messages",
+    select: "message-mask-seconds",
+    field: "maskSeconds",
+  },
+];
+for (const setting of timedSettings) {
+  $(setting.toggle).onchange = () => {
+    for (const other of timedSettings) {
+      if (other !== setting && $(setting.toggle).checked)
+        $(other.toggle).checked = false;
+      $(other.select).disabled = !$(other.toggle).checked;
+    }
+  };
+}
+function timedPresentation(value, sentAt) {
+  if (value.maskSeconds !== undefined && value.ttlSeconds !== undefined) return;
+  if (validLifetime(value.maskSeconds))
+    return { mode: "mask", seconds: value.maskSeconds, sentAt };
+  if (validLifetime(value.ttlSeconds))
+    return { mode: "erase", seconds: value.ttlSeconds, sentAt };
+}
 const maskDurationMs = 3000;
 let imageDraft;
 let preparingImage = false;
@@ -241,7 +266,7 @@ function finish(reason = "房間已結束或連結無效") {
   $("home").hidden = $("chat").hidden = true;
   $("members").replaceChildren();
   clearMaskTimers();
-  for (const node of expiringMessages.keys()) stopMessageExpiry(node);
+  for (const node of messageTimers.keys()) stopMessageTimer(node);
   $("messages").replaceChildren();
   $("nick").value = "";
   $("room-password").value = "";
@@ -348,6 +373,7 @@ function connect(password = "") {
       ? { t: "join", room, proof, resume }
       : { t: "create", proof, minutes: selectedMinutes() };
     admission.timedMessages = true;
+    admission.timedMask = true;
     if (password) admission.password = password;
     password = "";
     s.send(JSON.stringify(admission));
@@ -374,10 +400,7 @@ function connect(password = "") {
       if (erasing && msg.seq === erasing) return completeErase(msg.seq, true);
       const value = pending.get(msg.seq);
       if (value) {
-        const expiry = value.ttlSeconds && {
-          sentAt: msg.localSentAt,
-          seconds: value.ttlSeconds,
-        };
+        const expiry = timedPresentation(value, msg.localSentAt);
         line(nick, value.text, true, undefined, value.image, me, expiry);
         pending.delete(msg.seq);
         refreshErase();
@@ -436,9 +459,19 @@ function cancelPendingMask(content) {
 function clearMaskTimers() {
   for (const content of pendingMasks.keys()) cancelPendingMask(content);
 }
-function setMask(content, masked) {
-  content.parentElement.classList.toggle("masked", masked);
-  content.inert = masked;
+function setMask(content, masked, source = "view-masked") {
+  const bubble = content.parentElement;
+  bubble.classList.toggle(source, masked);
+  const viewMasked = bubble.classList.contains("view-masked");
+  const autoMasked = bubble.classList.contains("auto-masked");
+  bubble.classList.toggle("masked", viewMasked || autoMasked);
+  content.inert = viewMasked || autoMasked;
+  const button = bubble.parentElement.querySelector(".message-mask-button");
+  if (button) {
+    button.textContent = autoMasked ? "顯示" : "再遮蔽";
+    button.disabled = viewMasked;
+    button.title = viewMasked ? "先取消個人遮蔽才能顯示" : "";
+  }
 }
 function applyPendingMask(content) {
   if (content.isConnected && $("mask-messages").checked) setMask(content, true);
@@ -458,30 +491,45 @@ function startMessageFade(content) {
   const timer = setTimeout(() => applyPendingMask(content), maskDurationMs);
   pendingMasks.set(content, { deadline, timer, animation });
 }
-function stopMessageExpiry(node) {
-  const entry = expiringMessages.get(node);
+function stopMessageTimer(node) {
+  const entry = messageTimers.get(node);
   if (!entry) return;
   clearTimeout(entry.timer);
   entry.animation?.cancel();
-  expiringMessages.delete(node);
+  messageTimers.delete(node);
 }
-function updateMessageExpiry(node) {
-  const entry = expiringMessages.get(node);
+function updateMessageTimer(node) {
+  const entry = messageTimers.get(node);
   if (!entry) return;
   const left = Math.min(
     entry.expiresAt - Date.now(),
     entry.monotonicEnd - performance.now(),
   );
   if (left <= 0) {
-    cancelPendingMask(node.querySelector(".message-content"));
-    stopMessageExpiry(node);
+    const content = node.querySelector(".message-content");
+    stopMessageTimer(node);
+    if (entry.mode === "mask") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "message-mask-button";
+      button.onclick = () =>
+        setMask(
+          content,
+          !content.parentElement.classList.contains("auto-masked"),
+          "auto-masked",
+        );
+      entry.label.replaceWith(button);
+      setMask(content, true, "auto-masked");
+      return;
+    }
+    cancelPendingMask(content);
     node.remove();
     return;
   }
   const label = Math.ceil(left / 1000) + " 秒";
   if (entry.label.textContent !== label) entry.label.textContent = label;
 }
-function trackMessageExpiry(node, bubble, expiresAt, duration) {
+function trackMessageTimer(node, bubble, expiresAt, duration, mode) {
   const label = document.createElement("small");
   label.className = "message-countdown";
   label.setAttribute("role", "timer");
@@ -492,10 +540,11 @@ function trackMessageExpiry(node, bubble, expiresAt, duration) {
     remaining,
     Math.min(1, remaining / duration),
   );
-  const timer = setTimeout(() => updateMessageExpiry(node), remaining);
-  expiringMessages.set(node, {
+  const timer = setTimeout(() => updateMessageTimer(node), remaining);
+  messageTimers.set(node, {
     label,
     expiresAt,
+    mode,
     monotonicEnd: performance.now() + remaining,
     timer,
     animation,
@@ -504,7 +553,7 @@ function trackMessageExpiry(node, bubble, expiresAt, duration) {
 function dissolveMessages(nodes) {
   for (const node of nodes) {
     delete node.dataset.author;
-    stopMessageExpiry(node);
+    stopMessageTimer(node);
     cancelPendingMask(node.querySelector(".message-content"));
   }
   dissolve(nodes);
@@ -517,7 +566,7 @@ $("mask-messages").onchange = (event) => {
 function line(name, value, mine = false, tag, image, author, expiry) {
   const duration = expiry && expiry.seconds * 1000;
   const expiresAt = expiry && expiry.sentAt + duration;
-  if (stopped || (expiresAt && expiresAt <= Date.now())) return;
+  if (stopped || (expiry?.mode === "erase" && expiresAt <= Date.now())) return;
   const el = document.createElement("article");
   const label = document.createElement("small");
   label.textContent = name;
@@ -535,7 +584,7 @@ function line(name, value, mine = false, tag, image, author, expiry) {
     if (value) content.append(value);
     div.append(content);
     el.append(div);
-    if (expiresAt) trackMessageExpiry(el, div, expiresAt, duration);
+    if (expiresAt) trackMessageTimer(el, div, expiresAt, duration, expiry.mode);
     if ($("mask-messages").checked) startMessageFade(content);
   }
   if (mine) el.className = "mine";
@@ -543,7 +592,7 @@ function line(name, value, mine = false, tag, image, author, expiry) {
   if (typeof tag === "string" && tag.length === 44) el.dataset.tag = tag;
   const log = $("messages");
   log.append(el);
-  if (expiresAt) updateMessageExpiry(el);
+  if (expiresAt) updateMessageTimer(el);
   log.scrollTop = log.scrollHeight;
 }
 function members() {
@@ -654,14 +703,13 @@ async function receive(s, msg) {
         const text =
           typeof v.text === "string" && v.text.length <= 4096 ? v.text : "";
         const image = isChatImage(v.image) ? v.image : undefined;
-        const timed = validLifetime(v.ttlSeconds);
-        if (
-          (text || image) &&
-          (timed || (v.ttlSeconds === undefined && !msg.timed))
-        ) {
-          const expiry = timed
-            ? { sentAt: msg.localSentAt, seconds: v.ttlSeconds }
-            : undefined;
+        const expiry = timedPresentation(v, msg.localSentAt);
+        const ordinary =
+          v.ttlSeconds === undefined &&
+          v.maskSeconds === undefined &&
+          !msg.timed &&
+          !msg.timedMask;
+        if ((text || image) && (expiry || ordinary)) {
           line(
             names.get(msg.from),
             text,
@@ -747,10 +795,11 @@ $("compose").onsubmit = (e) => {
   if (!imageDraft && text.length > 4096)
     return notifyErase("訊息太長，請縮短後再傳送");
   const value = imageDraft ? { image: imageDraft } : { text };
-  if ($("timed-messages").checked) {
-    const seconds = Number($("message-expiry-seconds").value);
+  const setting = timedSettings.find(({ toggle }) => $(toggle).checked);
+  if (setting) {
+    const seconds = Number($(setting.select).value);
     if (!validLifetime(seconds)) return notifyErase("請選擇 1 到 10 秒");
-    value.ttlSeconds = seconds;
+    value[setting.field] = seconds;
   }
   if (erasing) return notifyErase("正在銷毀先前發言，請稍候");
   if (!currentBatch && previous.size >= 64)
@@ -764,7 +813,8 @@ $("compose").onsubmit = (e) => {
   setTimeout(() => {
     const unsent = pending.get(id);
     if (pending.delete(id) && !stopped) {
-      if (unsent.ttlSeconds) notifyErase("未確認限時訊息送達");
+      if (unsent.ttlSeconds || unsent.maskSeconds)
+        notifyErase("未確認限時訊息送達");
       else
         line(
           "未確認送達，請重新傳送",
@@ -801,7 +851,7 @@ setInterval(() => {
   if (left() <= 0 || (retry && Date.now() >= retry)) return finish();
   $("timer").textContent = formatTime(left());
   $("timer").className = left() < 60000 ? "red" : "";
-  for (const node of expiringMessages.keys()) updateMessageExpiry(node);
+  for (const node of messageTimers.keys()) updateMessageTimer(node);
 }, 200);
 addEventListener("pagehide", () => finish("已離開房間"));
 function disconnect() {
@@ -821,7 +871,7 @@ document.addEventListener("visibilitychange", () => {
   validating = true;
   $("chat").hidden = true;
   if (!document.hidden && socket?.readyState === 1) {
-    for (const node of expiringMessages.keys()) updateMessageExpiry(node);
+    for (const node of messageTimers.keys()) updateMessageTimer(node);
     for (const [content, entry] of pendingMasks)
       if (entry.deadline <= Date.now()) applyPendingMask(content);
     if (Date.now() - last > 15000) return disconnect();

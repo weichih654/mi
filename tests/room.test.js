@@ -315,3 +315,30 @@ test("timed messages are timestamped and forwarded only to supporting clients", 
   assert.equal((await barrier).now, 125);
   assert.equal(legacySawData, false);
 });
+
+test("timed masking is delivered only to clients that can reveal it later", async (t) => {
+  const { enter } = await fixture(t);
+  const sender = await enter({ t: "create", proof, timedMask: true });
+  const modern = await enter({ ...sender.join, timedMask: true });
+  const eraseOnly = await enter({ ...sender.join, timedMessages: true });
+  let eraseOnlySawData = false;
+  eraseOnly.c.on("message", (raw) => {
+    if (JSON.parse(raw).t === "data") eraseOnlySawData = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const rev = sender.getRev();
+  sender.c.send(
+    JSON.stringify({ t: "package", body: "opaque", tag: "a".repeat(44), rev }),
+  );
+  const delivery = eventOf(modern.c, "data");
+  const ack = eventOf(sender.c, "ack");
+  sender.c.send(
+    JSON.stringify({ t: "data", body: "opaque", timedMask: true, seq: 1, rev }),
+  );
+  assert.equal((await delivery).timedMask, true);
+  await ack;
+  const barrier = eventOf(eraseOnly.c, "pong");
+  eraseOnly.c.send(JSON.stringify({ t: "ping" }));
+  await barrier;
+  assert.equal(eraseOnlySawData, false);
+});
