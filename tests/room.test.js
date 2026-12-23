@@ -232,3 +232,58 @@ test("unexpected disconnect can resume before grace and purges after grace", asy
   assert.notEqual(later.reply.id, guest.reply.id);
   assert.ok(!later.reply.retained.includes(guest.reply.id));
 });
+
+test("protected room needs both credentials and resumes without repeating the password", async (t) => {
+  const { enter } = await fixture(t);
+  const password = "測試用，不是真正的憑證";
+  const owner = await enter({ t: "create", proof, password });
+  assert.ok(owner.reply);
+  assert.equal((await enter(owner.join)).reply, null);
+  assert.equal(
+    (await enter({ ...owner.join, password: password + "錯" })).reply,
+    null,
+  );
+  assert.equal(
+    (await enter({ ...owner.join, proof: "b".repeat(64), password })).reply,
+    null,
+  );
+  assert.equal(
+    (await enter({ ...owner.join, resume: owner.reply.id })).reply,
+    null,
+  );
+  const guest = await enter({ ...owner.join, password });
+  assert.ok(guest.reply);
+  const removed = eventOf(owner.c, "roster");
+  guest.c.terminate();
+  await removed;
+  const resumed = await enter({ ...owner.join, resume: guest.reply.resume });
+  assert.equal(resumed.reply.id, guest.reply.id);
+});
+
+test("invalid creator password is rejected before allocating a room", async (t) => {
+  const { enter } = await fixture(t);
+  for (const password of [
+    "short",
+    "  ".repeat(8),
+    "x".repeat(129),
+    12345678,
+    null,
+  ]) {
+    assert.equal((await enter({ t: "create", proof, password })).reply, null);
+  }
+});
+
+test("password attempt limit expires without extending the room", async (t) => {
+  const { enter, advance } = await fixture(t);
+  const password = "僅供測試的密碼字串";
+  const owner = await enter({ t: "create", proof, minutes: 5, password });
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const denied = await enter({ ...owner.join, password: password + "錯" });
+    assert.equal(denied.reply, null);
+  }
+  assert.equal((await enter({ ...owner.join, password })).reply, null);
+  advance(30000);
+  const guest = await enter({ ...owner.join, password });
+  assert.equal(guest.reply.left, 270000);
+  assert.equal(Object.hasOwn(guest.reply, "password"), false);
+});

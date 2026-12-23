@@ -529,6 +529,48 @@ try {
   await d.waitForSelector("#end");
   await d.goto(url.split("#")[0]);
   await d.waitForSelector("#end");
+  const password = "用於測試的房間密碼";
+  const protectedOwner = await browser.newPage({
+    ignoreHTTPSErrors: true,
+    permissions: ["clipboard-read", "clipboard-write"],
+    viewport: { width: 375, height: 740 },
+  });
+  await protectedOwner.goto(base);
+  await protectedOwner.fill("#nick", "加鎖房主");
+  await protectedOwner
+    .getByRole("button", { name: "設定入房密碼" })
+    .click({ timeout: 2500 });
+  await protectedOwner.getByLabel("入房密碼", { exact: true }).fill(password);
+  await protectedOwner.click("#enter");
+  await protectedOwner.waitForSelector("#chat");
+  await protectedOwner.click("#copy");
+  const protectedUrl = await protectedOwner.evaluate(() =>
+    navigator.clipboard.readText(),
+  );
+  assert.ok(!decodeURIComponent(protectedUrl).includes(password));
+  const protectedGuest = await browser.newPage({ ignoreHTTPSErrors: true });
+  await protectedGuest.goto(protectedUrl);
+  await protectedGuest.fill("#nick", "加鎖訪客");
+  await protectedGuest.click("#enter");
+  await protectedGuest.getByText("請輸入正確的入房密碼").waitFor();
+  assert.equal(await protectedGuest.isVisible("#chat"), false);
+  await protectedGuest
+    .getByLabel("入房密碼", { exact: true })
+    .fill(password + "錯");
+  await protectedGuest.click("#enter");
+  await protectedGuest.getByText("請輸入正確的入房密碼").waitFor();
+  await protectedGuest.getByLabel("入房密碼", { exact: true }).fill(password);
+  await protectedGuest.click("#enter");
+  await protectedGuest.waitForSelector("#chat");
+  await say(protectedGuest, "正確密碼才進得來");
+  await see(protectedOwner, "正確密碼才進得來");
+  await protectedGuest.evaluate(() =>
+    window.dispatchEvent(new Event("offline")),
+  );
+  await protectedGuest.waitForSelector("#chat");
+  await protectedGuest.click("#leave");
+  await protectedGuest.waitForSelector("#end");
+  await protectedOwner.click("#leave");
   assert.deepEqual(errors, []);
   console.log(
     "PASS security dialog, encrypted frames, 3 clients, late join, leave, mobile, destruction, expired link",

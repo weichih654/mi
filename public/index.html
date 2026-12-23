@@ -105,7 +105,30 @@
           autocomplete="off"
           maxlength="24"
           required
-        /><button class="primary" id="enter">建立房間　↗</button>
+        />
+        <button
+          id="set-room-password"
+          type="button"
+          aria-expanded="false"
+          aria-controls="password-field"
+        >
+          設定入房密碼
+        </button>
+        <div id="password-field" hidden>
+          <label for="room-password">入房密碼</label>
+          <input
+            id="room-password"
+            type="password"
+            minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
+            aria-describedby="password-help"
+          />
+          <small id="password-help"
+            >至少 8 個字元，請和邀請連結分開分享。</small
+          >
+        </div>
+        <button class="primary" id="enter">建立房間　↗</button>
       </form>
       <small id="note">免註冊　 /　 端對端加密　 /　 不保留歷史</small>
     </main>
@@ -203,7 +226,7 @@
       </p>
       <b>請保護你的邀請連結</b>
       <p>
-        拿到完整連結的人可以加入、讀取加入後的新訊息，或銷毀房間。請先確認對方身分。銷毀無法收回別人已複製或截圖的內容。
+        同時持有完整連結與房間要求的密碼，才可加入、讀取新訊息或銷毀房間。請先確認對方身分。銷毀無法收回別人已複製或截圖的內容。
       </p>
       <details>
         <summary>還有哪些隱私限制？</summary>

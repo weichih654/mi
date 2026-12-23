@@ -1,14 +1,34 @@
 import { WebSocketServer } from "ws";
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 const reconnectGraceMs = 30000;
 const maxDepartures = 40;
+const scryptAsync = promisify(scrypt);
+const passwordOptions = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+const maxPasswordJobs = 2;
+const maxRoomAttempts = 8;
+const roomAttemptWindow = 30_000;
+const validPassword = (password) =>
+  typeof password === "string" &&
+  password.length >= 8 &&
+  password.length <= 128 &&
+  password.trim().length > 0;
 const id = () => randomBytes(16).toString("hex");
 export function serve(port = 8080, now = Date.now) {
   const rooms = new Map(),
     limits = new Map();
+  let passwordJobs = 0;
+  async function derivePassword(password, salt) {
+    passwordJobs++;
+    try {
+      return await scryptAsync(password, salt, 32, passwordOptions);
+    } finally {
+      passwordJobs--;
+    }
+  }
   const server = http.createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -79,6 +99,7 @@ export function serve(port = 8080, now = Date.now) {
     for (const c of r.clients) c.close(4000);
     r.clients.clear();
     r.departures.clear();
+    r.password?.digest.fill(0);
   }
   function rotate(r) {
     r.rev = id();
@@ -102,10 +123,106 @@ export function serve(port = 8080, now = Date.now) {
     for (const [token, member] of r.departures)
       if (at >= member.until) purgeDeparture(r, token, member.id);
   }
+  async function admit(c, ip, m) {
+    if (typeof m.proof !== "string" || !/^[a-f0-9]{64}$/.test(m.proof))
+      return c.close(4003);
+
+    let room;
+    let active;
+    let returning;
+    if (m.t === "create") {
+      const { minutes = 120, password = "" } = m;
+      if (
+        ![5, 15, 30, 60, 120].includes(minutes) ||
+        (password !== "" && !validPassword(password))
+      )
+        return c.close(4003);
+      if (password && passwordJobs >= maxPasswordJobs) return c.close(4013);
+      let limit = limits.get(ip);
+      if (!limit || limit.until <= now())
+        limits.set(ip, (limit = { count: 0, until: now() + 60000 }));
+      if (++limit.count > 5 || rooms.size >= 1000) return c.close(4008);
+
+      let verifier;
+      if (password) {
+        const salt = randomBytes(16);
+        const digest = await derivePassword(password, salt);
+        if (c.readyState !== 1 || rooms.size >= 1000) {
+          digest.fill(0);
+          return c.close(4008);
+        }
+        verifier = { salt, digest };
+      }
+      room = {
+        id: id(),
+        proof: m.proof,
+        clients: new Set(),
+        departures: new Map(),
+        minutes,
+        password: verifier,
+        resetUsed: false,
+        until: now() + minutes * 60000,
+        empty: Infinity,
+      };
+      rooms.set(room.id, room);
+    } else if (m.t === "join") {
+      room = rooms.get(m.room);
+      if (!room || expired(room) || room.proof !== m.proof)
+        return c.close(4000);
+      expireDepartures(room, now());
+      if (typeof m.resume === "string") {
+        active = [...room.clients].find((member) => member.resume === m.resume);
+        returning = room.departures.get(m.resume);
+      }
+      if (room.password && !active && !returning) {
+        if (!validPassword(m.password)) return c.close(4005);
+        if (passwordJobs >= maxPasswordJobs) return c.close(4013);
+        if (!room.attempts || room.attempts.until <= now())
+          room.attempts = { count: 0, until: now() + roomAttemptWindow };
+        const attempts = room.attempts;
+        if (attempts.count >= maxRoomAttempts) return c.close(4013);
+        attempts.count++;
+        const digest = await derivePassword(m.password, room.password.salt);
+        const matches = timingSafeEqual(digest, room.password.digest);
+        digest.fill(0);
+        if (c.readyState !== 1) return;
+        if (room.dead || expired(room)) return c.close(4000);
+        if (!matches) return c.close(4005);
+        attempts.count--;
+      }
+      if (room.clients.size >= 20 && !active) return c.close(4008);
+    } else {
+      return c.close(4000);
+    }
+
+    if (active) {
+      room.clients.delete(active);
+      active.terminate();
+    }
+    if (returning) room.departures.delete(m.resume);
+    c.id = (active || returning)?.id ?? c.id;
+    c.resume = active || returning ? m.resume : id();
+    room.clients.add(c);
+    c.joined = true;
+    send(c, {
+      t: "in",
+      id: c.id,
+      room: room.id,
+      resume: c.resume,
+      retained: [
+        ...[...room.clients].map((member) => member.id),
+        ...[...room.departures.values()].map((member) => member.id),
+      ],
+      ...clock(room),
+    });
+    rotate(room);
+    return room;
+  }
   function connect(c, ip) {
     let r,
       start = now(),
-      counter = 0;
+      counter = 0,
+      admitting = false;
     c.last = now();
     c.id = id();
     c.on("error", () => c.terminate());
@@ -124,7 +241,7 @@ export function serve(port = 8080, now = Date.now) {
       }
       rotate(r);
     });
-    c.on("message", (raw, binary) => {
+    c.on("message", async (raw, binary) => {
       if (c.readyState !== 1) return;
       if (now() - start >= 1000) {
         start = now();
@@ -140,56 +257,14 @@ export function serve(port = 8080, now = Date.now) {
       if (!m || typeof m.t !== "string") return c.close(4003);
       c.last = now();
       if (!r) {
-        if (typeof m.proof !== "string" || !/^[a-f0-9]{64}$/.test(m.proof))
-          return c.close(4003);
-        if (m.t === "create") {
-          const { minutes = 120 } = m;
-          if (![5, 15, 30, 60, 120].includes(minutes)) return c.close(4003);
-          let limit = limits.get(ip);
-          if (!limit || limit.until <= now())
-            limits.set(ip, (limit = { count: 0, until: now() + 60000 }));
-          if (++limit.count > 5 || rooms.size >= 1000) return c.close(4008);
-          r = {
-            id: id(),
-            proof: m.proof,
-            clients: new Set(),
-            departures: new Map(),
-            minutes,
-            resetUsed: false,
-            until: now() + minutes * 60000,
-            empty: Infinity,
-          };
-          rooms.set(r.id, r);
-        } else if (m.t === "join") r = rooms.get(m.room);
-        if (!r || expired(r) || r.proof !== m.proof) return c.close(4000);
-        expireDepartures(r, now());
-        const active =
-          m.t === "join" && typeof m.resume === "string"
-            ? [...r.clients].find((member) => member.resume === m.resume)
-            : undefined;
-        if (r.clients.size >= 20 && !active) return c.close(4008);
-        const returning = m.t === "join" && r.departures.get(m.resume);
-        if (active) {
-          r.clients.delete(active);
-          active.terminate();
+        if (admitting) return;
+        admitting = true;
+        try {
+          r = await admit(c, ip, m);
+        } catch {
+          c.close(4013);
         }
-        if (returning) r.departures.delete(m.resume);
-        c.id = (active || returning)?.id ?? c.id;
-        c.resume = active || returning ? m.resume : id();
-        r.clients.add(c);
-        c.joined = true;
-        send(c, {
-          t: "in",
-          id: c.id,
-          room: r.id,
-          resume: c.resume,
-          retained: [
-            ...[...r.clients].map((member) => member.id),
-            ...[...r.departures.values()].map((member) => member.id),
-          ],
-          ...clock(r),
-        });
-        return rotate(r);
+        return;
       }
       if (r.dead || !r.clients.has(c)) return;
       const at = now();

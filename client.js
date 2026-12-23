@@ -236,6 +236,7 @@ function finish(reason = "房間已結束或連結無效") {
   clearMaskTimers();
   $("messages").replaceChildren();
   $("nick").value = "";
+  $("room-password").value = "";
   editor.destroy();
   showEmojiPanel(false);
   $("ask").close();
@@ -252,6 +253,7 @@ const selectedMinutes = () =>
   Number(duration.querySelector("input:checked").value);
 if (room) {
   duration.hidden = true;
+  $("set-room-password").hidden = true;
   const fragment = location.hash.slice(1);
   history.replaceState(null, "", location.pathname);
   try {
@@ -278,10 +280,32 @@ if (room) {
   addEventListener("pageshow", preview);
 }
 if (!stopped) $("home").hidden = false;
+function showPasswordField(visible) {
+  $("password-field").hidden = !visible;
+  $("set-room-password").setAttribute("aria-expanded", String(visible));
+  $("room-password").required = visible;
+  if (visible) $("room-password").focus();
+  else $("room-password").value = "";
+}
+$("set-room-password").onclick = () => {
+  const visible = $("password-field").hidden;
+  showPasswordField(visible);
+  $("set-room-password").textContent = visible
+    ? "取消設定密碼"
+    : "設定入房密碼";
+};
+
 $("login").onsubmit = async (e) => {
   e.preventDefault();
   nick = $("nick").value.trim();
-  if (!nick || stopped) return;
+  if (!nick || stopped || $("enter").disabled) return;
+  const password = $("room-password").value;
+  if (password && !password.trim()) {
+    show("入房密碼不能只有空白");
+    return;
+  }
+  $("room-password").value = "";
+  show("");
   $("enter").disabled = true;
   duration.disabled = true;
   try {
@@ -300,25 +324,25 @@ $("login").onsubmit = async (e) => {
       new Uint8Array(await crypto.subtle.digest("SHA-256", secret)),
       (v) => v.toString(16).padStart(2, "0"),
     ).join("");
-    connect();
+    connect(password);
   } catch {
     finish("請使用支援加密的新版瀏覽器與 HTTPS");
   }
 };
-function connect() {
+function connect(password = "") {
   if (stopped) return;
   const s = (socket = new WebSocket(
     location.origin.replace(/^http/, "ws") + "/ws",
   ));
   last = Date.now();
-  s.onopen = () =>
-    s.send(
-      JSON.stringify(
-        room
-          ? { t: "join", room, proof, resume }
-          : { t: "create", proof, minutes: selectedMinutes() },
-      ),
-    );
+  s.onopen = () => {
+    const admission = room
+      ? { t: "join", room, proof, resume }
+      : { t: "create", proof, minutes: selectedMinutes() };
+    if (password) admission.password = password;
+    password = "";
+    s.send(JSON.stringify(admission));
+  };
   s.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (s !== socket || stopped) return;
@@ -343,6 +367,20 @@ function connect() {
   };
   s.onclose = (e) => {
     if (s !== socket || stopped) return;
+    password = "";
+    if (e.code === 4005 || e.code === 4013) {
+      if (me) return finish("無法重新驗證入房資格，請重新開啟邀請連結");
+      $("enter").disabled = false;
+      duration.disabled = false;
+      if (room) {
+        $("password-help").textContent = "請向邀請者索取密碼。";
+        showPasswordField(true);
+      }
+      show(
+        e.code === 4005 ? "請輸入正確的入房密碼" : "驗證暫時忙碌，請稍後再試",
+      );
+      return;
+    }
     if (e.code === 4000) return finish();
     if (confirmed) return finish("未收到銷毀確認");
     if (e.code === 4008) return finish("房間已滿或建立過於頻繁");

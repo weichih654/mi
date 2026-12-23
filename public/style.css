@@ -702,3 +702,25 @@ footer button {
   opacity: 0;
   visibility: hidden;
 }
+#home:not(.guest) #login {
+  display: grid;
+  text-align: left;
+}
+#login #enter,
+#password-field {
+  width: 100%;
+}
+#set-room-password {
+  justify-self: start;
+  padding: 8px 0;
+  color: var(--accent);
+  font-size: 14px;
+}
+#password-field label,
+#password-field small {
+  display: block;
+  font-size: 13px;
+}
+#password-field input {
+  margin-block: 5px;
+}
