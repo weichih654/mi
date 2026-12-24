@@ -65,6 +65,32 @@ async function open(url, name, mobile = false, expired = false) {
   }
   await checkSecurityButton();
   if (url === base) {
+    async function assertHomeFormAligned() {
+      const { duration, nick, enter } = await p.evaluate(() =>
+        Object.fromEntries(
+          ["duration", "nick", "enter"].map((id) => {
+            const { left, right } = document
+              .getElementById(id)
+              .getBoundingClientRect();
+            return [id, [left, right]];
+          }),
+        ),
+      );
+      for (const [left, right] of [nick, enter]) {
+        assert.ok(Math.abs(left - duration[0]) < 1, "Form left edge");
+        assert.ok(Math.abs(right - duration[1]) < 1, "Form right edge");
+      }
+      assert.equal(
+        await p
+          .locator("#set-room-password")
+          .evaluate((button) => getComputedStyle(button).textAlign),
+        "start",
+      );
+    }
+    await assertHomeFormAligned();
+    await p.click("#set-room-password");
+    await assertHomeFormAligned();
+    await p.click("#set-room-password");
     assert.doesNotMatch(await p.innerText("body"), /限時聊天室|限時密談/);
     assert.equal(await p.locator("[name=minutes]:checked").count(), 1);
     assert.equal(await p.inputValue("[name=minutes]:checked"), "120");
