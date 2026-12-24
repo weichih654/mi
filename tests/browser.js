@@ -4,6 +4,7 @@ const base = process.env.SITE || "http://localhost:8080";
 const browser = await chromium.launch({ channel: "chrome" });
 const frames = [],
   errors = [];
+const sockets = new WeakMap();
 async function open(url, name, mobile = false, expired = false) {
   const p = await browser.newPage({
     ignoreHTTPSErrors: true,
@@ -14,7 +15,10 @@ async function open(url, name, mobile = false, expired = false) {
   });
   p.setDefaultTimeout(7000);
   p.on("pageerror", (e) => errors.push(e.message));
-  p.on("websocket", (ws) => ws.on("framesent", (e) => frames.push(e.payload)));
+  p.on("websocket", (ws) => {
+    sockets.set(p, ws);
+    ws.on("framesent", (e) => frames.push(e.payload));
+  });
   if (!mobile) await p.emulateMedia({ reducedMotion: "reduce" });
   await p.goto(url);
   async function checkBrand() {
@@ -120,6 +124,43 @@ try {
   const a = await open(base, "測試甲", true);
   await a.locator('#timer[data-phase="imminent"]').waitFor({ timeout: 2500 });
   assert.equal(await a.innerText("#countdown-warning"), "即將銷毀");
+  await a.evaluate(() => {
+    const chat = document.getElementById("chat");
+    const timer = document.getElementById("timer");
+    const before = timer.textContent;
+    const changed = [];
+    const observer = new MutationObserver((records) => {
+      changed.push(...records.map(({ target }) => target.id));
+    });
+    observer.observe(chat, { attributes: true, attributeFilter: ["hidden"] });
+    observer.observe(document.getElementById("reset"), {
+      attributes: true,
+      childList: true,
+    });
+    observer.observe(document.getElementById("reset-length"), {
+      childList: true,
+    });
+    window.checkIdleRoom = () => {
+      observer.disconnect();
+      return { changed, countdownAdvanced: timer.textContent !== before };
+    };
+  });
+  await sockets.get(a).waitForEvent("framereceived", {
+    predicate: ({ payload }) => JSON.parse(payload).t === "pong",
+    timeout: 7000,
+  });
+  const idle = await a.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => resolve(window.checkIdleRoom())),
+      ),
+  );
+  assert.equal(idle.countdownAdvanced, true);
+  assert.deepEqual(
+    idle.changed,
+    [],
+    "Heartbeat should leave idle controls alone",
+  );
   await a.click("#why");
   await a.waitForSelector("dialog[open]");
   await a.keyboard.press("Escape");

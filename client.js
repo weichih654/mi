@@ -277,13 +277,14 @@ function sync(msg) {
   mono = Math.min(mono, performance.now() + ms);
   last = Date.now();
   updateRoomCountdown(Math.max(0, left()));
-  $("reset").disabled = !canReset;
-  $("reset").textContent = resetUsed
-    ? "已重設"
-    : canReset
-      ? "↻ 重設時間"
-      : "已達上限";
-  $("reset-length").textContent = minutes + " 分鐘";
+  const reset = $("reset");
+  const label = resetUsed ? "已重設" : canReset ? "↻ 重設時間" : "已達上限";
+  if (reset.disabled !== !canReset) reset.disabled = !canReset;
+  if (reset.textContent !== label) reset.textContent = label;
+  const resetLength = $("reset-length");
+  const lengthLabel = minutes + " 分鐘";
+  if (resetLength.textContent !== lengthLabel)
+    resetLength.textContent = lengthLabel;
 }
 $("reset").onclick = () => $("reset-dialog").showModal();
 $("reset-confirm").onclick = () => {
