@@ -1,15 +1,38 @@
 import * as m from "ts-mls";
 const enc = (s) => new TextEncoder().encode(s),
   dec = (b) => new TextDecoder().decode(b);
-export const b64 = (b) => btoa(String.fromCharCode(...b)),
-  bytes = (s) => Uint8Array.from(atob(s), (v) => v.charCodeAt(0));
+export function b64(bytes) {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 16384)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
+  return btoa(binary);
+}
+export const bytes = (s) => Uint8Array.from(atob(s), (v) => v.charCodeAt(0));
 const pack = (v) => b64(m.encode(m.mlsMessageEncoder, v));
 const unpack = (s) => m.decode(m.mlsMessageDecoder, bytes(s));
+const suites = {
+  standard: "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519",
+  pqc: "MLS_256_XWING_AES256GCM_SHA512_Ed25519",
+};
+export function roomCipherSuite(mode) {
+  check(Object.hasOwn(suites, mode));
+  return m.getCiphersuiteImpl(suites[mode]);
+}
 function check(ok) {
   if (!ok) throw Error("Invalid group");
 }
-export async function group(secret, room, rev, ids, me, post) {
-  const gid = JSON.stringify([room, rev, ...ids]);
+export async function group(
+  secret,
+  room,
+  rev,
+  ids,
+  me,
+  post,
+  mode = "standard",
+) {
+  const gid = JSON.stringify(
+    mode === "pqc" ? [mode, room, rev, ...ids] : [room, rev, ...ids],
+  );
   check(
     ids.includes(me) && new Set(ids).size === ids.length && ids.length <= 20,
   );
@@ -20,9 +43,7 @@ export async function group(secret, room, rev, ids, me, post) {
     false,
     ["sign", "verify"],
   );
-  const cipherSuite = await m.getCiphersuiteImpl(
-    "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519",
-  );
+  const cipherSuite = await roomCipherSuite(mode);
   const credential = {
     credentialType: m.defaultCredentialTypes.basic,
     identity: enc(me),

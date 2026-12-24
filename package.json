@@ -6,13 +6,15 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "build": "esbuild client.js --bundle --outfile=public/app.js --minify",
-    "e2e": "node tests/browser.js"
+    "e2e": "node tests/browser.js",
+    "e2e:pqc": "node tests/pqc-browser.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@hpke/hybridkem-x-wing": "0.7.1",
     "@noble/hashes": "^2.4.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-document": "^3.35.3",

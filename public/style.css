@@ -764,6 +764,37 @@ footer button {
 #password-field input {
   margin-block: 5px;
 }
+#pqc-option:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+#enable-pqc {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  cursor: pointer;
+}
+.pqc-badge {
+  color: #b3c7df;
+  border: 1px solid #3c526d;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+#pqc-ready {
+  margin-top: 10px;
+  align-self: center;
+  min-height: 36px;
+}
+#pqc-ready span {
+  margin-inline-start: 4px;
+}
+#room-encryption {
+  white-space: nowrap;
+  justify-self: start;
+}
 .message-expiry-settings {
   display: flex;
   align-items: center;

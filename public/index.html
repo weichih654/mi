@@ -128,9 +128,21 @@
             >至少 8 個字元，請和邀請連結分開分享。</small
           >
         </div>
+        <label id="pqc-option">
+          <input id="enable-pqc" type="checkbox" autocomplete="off" />
+          使用後量子金鑰交換
+        </label>
         <button class="primary" id="enter">建立房間　↗</button>
       </form>
       <small id="note">免註冊　 /　 端對端加密　 /　 不保留歷史</small>
+      <button
+        id="pqc-ready"
+        class="pqc-badge"
+        type="button"
+        aria-haspopup="dialog"
+      >
+        PQC Ready <span>支援後量子加密</span>
+      </button>
     </main>
     <main id="chat" hidden>
       <section class="bar">
@@ -149,6 +161,7 @@
       </section>
       <section class="presence">
         <div id="members"></div>
+        <small id="room-encryption" class="pqc-badge" role="status"></small>
         <label class="mask-toggle"
           ><input
             id="mask-messages"
@@ -252,9 +265,14 @@
       <p>這個頁面已清除對話。</p>
       <a href="/">建立新房間</a>
     </main>
-    <dialog id="info">
+    <dialog id="info" aria-labelledby="info-title">
       <small>MI　 /　 PRIVACY</small>
-      <h2>為什麼安全？</h2>
+      <h2 id="info-title" tabindex="-1" autofocus>為什麼安全？</h2>
+      <span class="pqc-badge">PQC Ready</span>
+      <p>
+        MI 支援後量子加密（PQC）。建房時可以選用。房間顯示「PQC
+        已啟用」時，瀏覽器已透過混合後量子方式建立目前的聊天金鑰，降低訊息被錄下、日後再被解密的風險。
+      </p>
       <b>伺服器不保存聊天紀錄</b>
       <p>
         你按下傳送後，暱稱和訊息在離開你的裝置前就已加密。伺服器只轉送加密後的訊息，收到後由對方的瀏覽器解開。伺服器沒有解密用的金鑰，也沒有聊天紀錄可供查閱。
@@ -273,6 +291,11 @@
       </p>
       <details>
         <summary>還有哪些隱私限制？</summary>
+        <p>
+          後量子模式使用 X-Wing（結合 X25519 和 ML-KEM-768）建立金鑰，並以
+          AES-256-GCM 加密訊息。成員簽章仍使用 Ed25519。MLS
+          後量子套件的規格仍在制定中。
+        </p>
         <p>
           每個房間都有獨立金鑰，成員進出時會換新。網頁不把聊天紀錄存進瀏覽器，但瀏覽紀錄或剪貼簿可能保留邀請連結。離線裝置恢復連線後會重新確認房間狀態。
         </p>

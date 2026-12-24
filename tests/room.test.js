@@ -103,7 +103,7 @@ for (const minutes of [0, -1, 5.5, "15", null, 121, {}, [5], true, 10]) {
     assert.equal((await enter({ t: "create", proof, minutes })).reply, null);
   });
 }
-function eventOf(c, type) {
+function eventOf(c, type, matches = () => true) {
   return new Promise((resolve, reject) => {
     const wait = setTimeout(() => {
       c.off("message", onMessage);
@@ -111,7 +111,7 @@ function eventOf(c, type) {
     }, 1200);
     function onMessage(v) {
       const msg = JSON.parse(v);
-      if (msg.t !== type) return;
+      if (msg.t !== type || !matches(msg)) return;
       clearTimeout(wait);
       c.off("message", onMessage);
       resolve(msg);
@@ -341,4 +341,52 @@ test("timed masking is delivered only to clients that can reveal it later", asyn
   eraseOnly.c.send(JSON.stringify({ t: "ping" }));
   await barrier;
   assert.equal(eraseOnlySawData, false);
+});
+
+test("room mode is fixed and PQC cannot downgrade", async (t) => {
+  const { enter } = await fixture(t);
+  const { reply, join } = await enter({ t: "create", proof, mode: "pqc" });
+  assert.equal(reply.mode, "pqc");
+  assert.equal((await enter(join)).reply, null);
+  assert.equal((await enter({ ...join, mode: "standard" })).reply, null);
+  assert.equal((await enter({ ...join, mode: "pqc" })).reply.mode, "pqc");
+  const resume = { ...join, resume: reply.resume };
+  assert.equal((await enter(resume)).reply, null);
+  const returning = await enter({ ...resume, mode: "pqc" });
+  assert.equal(returning.reply.mode, "pqc");
+  assert.equal(returning.reply.id, reply.id);
+  assert.equal(
+    (await enter({ t: "create", proof, mode: "unknown" })).reply,
+    null,
+  );
+  assert.equal((await enter()).reply.mode, "standard");
+});
+
+test("only PQC welcome frames can exceed the conventional relay limit", async (t) => {
+  const { enter } = await fixture(t);
+  const proofFrame = (rev) =>
+    JSON.stringify({
+      t: "package",
+      body: "a",
+      tag: "a".repeat(44),
+      rev,
+    });
+  for (const { mode, type, length, expected } of [
+    { mode: "pqc", type: "welcome", length: 89000, expected: true },
+    { mode: "pqc", type: "welcome", length: 90001, expected: false },
+    { mode: "standard", type: "welcome", length: 89000, expected: false },
+    { mode: "pqc", type: "data", length: 89000, expected: false },
+  ]) {
+    const host = await enter({ t: "create", proof, mode });
+    const roster = eventOf(host.c, "roster", (msg) => msg.ids.length === 2);
+    const guest = await enter({ ...host.join, mode });
+    const { rev } = await roster;
+    const packaged = eventOf(guest.c, "package");
+    host.c.send(proofFrame(rev));
+    await packaged;
+    const result = expected ? eventOf(guest.c, type) : once(host.c, "close");
+    host.c.send(JSON.stringify({ t: type, rev, body: "a".repeat(length) }));
+    if (expected) assert.equal((await result).body.length, length);
+    else assert.equal((await result)[0], 4003);
+  }
 });

@@ -5,7 +5,7 @@ import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { isChatImage, prepareImage } from "./image.js";
 import { batch, commitment, dissolve } from "./erase.js";
-import { group, b64, bytes } from "./group.js";
+import { group, b64, bytes, roomCipherSuite } from "./group.js";
 const $ = (id) => document.getElementById(id);
 const show = (v) => ($("status").textContent = v);
 const pending = new Map();
@@ -144,6 +144,7 @@ let latest,
   seq = 0,
   validating = false;
 let room = location.pathname.split("/")[2],
+  mode = "standard",
   secret,
   me,
   nick,
@@ -291,7 +292,11 @@ $("reset-confirm").onclick = () => {
   $("reset").disabled = true;
   socket.send(JSON.stringify({ t: "reset" }));
 };
-$("why").onclick = () => $("info").showModal();
+$("why").onclick = $("pqc-ready").onclick = () => {
+  const info = $("info");
+  info.showModal();
+  info.scrollTop = 0;
+};
 $("destroy").onclick = () => $("ask").showModal();
 $("cancel").onclick = () => $("ask").close();
 $("confirm").onclick = () => {
@@ -313,7 +318,12 @@ $("leave").onclick = () => {
 $("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(
-      location.origin + "/r/" + room + "#" + b64(secret),
+      location.origin +
+        "/r/" +
+        room +
+        "#" +
+        (mode === "pqc" ? "pqc." : "") +
+        b64(secret),
     );
     $("copy").textContent = "已複製連結";
   } catch {
@@ -356,15 +366,28 @@ function finish(reason = "房間已結束或連結無效") {
   history.replaceState(null, "", "/");
 }
 const duration = $("duration");
+const pqc = $("enable-pqc");
+function showEncryption(state) {
+  const badge = $("room-encryption");
+  badge.dataset.state = state;
+  const labels = {
+    preparing: "加密準備中",
+    waiting: "PQC 房間 · 等待成員",
+    ready: mode === "pqc" ? "PQC 已啟用" : "端對端加密",
+  };
+  badge.textContent = labels[state];
+}
 const selectedMinutes = () =>
   Number(duration.querySelector("input:checked").value);
 if (room) {
   duration.hidden = true;
+  $("pqc-option").hidden = $("pqc-ready").hidden = true;
   $("set-room-password").hidden = true;
   const fragment = location.hash.slice(1);
   history.replaceState(null, "", location.pathname);
   try {
-    secret = bytes(fragment);
+    mode = fragment.startsWith("pqc.") ? "pqc" : "standard";
+    secret = bytes(mode === "pqc" ? fragment.slice(4) : fragment);
     if (secret.length !== 32) finish();
   } catch {
     finish();
@@ -415,17 +438,24 @@ $("login").onsubmit = async (e) => {
   show("");
   $("enter").disabled = true;
   duration.disabled = true;
+  pqc.disabled = true;
+  if (!room) mode = pqc.checked ? "pqc" : "standard";
   try {
-    await Promise.all(
-      ["Ed25519", "X25519"].map((name) =>
-        crypto.subtle.generateKey(
-          name,
-          false,
-          name === "Ed25519" ? ["sign", "verify"] : ["deriveBits"],
-        ),
-      ),
-    );
+    await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
+    if (mode === "pqc") {
+      const suite = await roomCipherSuite(mode);
+      await suite.hpke.generateKeyPair();
+    } else {
+      await crypto.subtle.generateKey("X25519", false, ["deriveBits"]);
+    }
     if (stopped) return;
+  } catch {
+    $("enter").disabled = duration.disabled = pqc.disabled = false;
+    if (mode === "pqc")
+      return show("此瀏覽器無法使用後量子加密，請用支援的新版瀏覽器重試。");
+    return show("請使用支援加密的新版瀏覽器與 HTTPS。");
+  }
+  try {
     secret ??= crypto.getRandomValues(new Uint8Array(32));
     proof = Array.from(
       new Uint8Array(await crypto.subtle.digest("SHA-256", secret)),
@@ -444,8 +474,8 @@ function connect(password = "") {
   last = Date.now();
   s.onopen = () => {
     const admission = room
-      ? { t: "join", room, proof, resume }
-      : { t: "create", proof, minutes: selectedMinutes() };
+      ? { t: "join", room, proof, resume, mode }
+      : { t: "create", proof, minutes: selectedMinutes(), mode };
     admission.timedMessages = true;
     admission.timedMask = true;
     if (password) admission.password = password;
@@ -467,6 +497,7 @@ function connect(password = "") {
     if (msg.t === "reset") return;
     if (msg.t === "roster") {
       latest = msg.rev;
+      showEncryption("preparing");
       $("send").disabled = true;
       refreshErase();
     }
@@ -499,6 +530,7 @@ function connect(password = "") {
       if (me) return finish("無法重新驗證入房資格，請重新開啟邀請連結");
       $("enter").disabled = false;
       duration.disabled = false;
+      pqc.disabled = false;
       if (room) {
         $("password-help").textContent = "請向邀請者索取密碼。";
         showPasswordField(true);
@@ -747,6 +779,7 @@ async function receive(s, msg) {
     return;
   }
   if (msg.t === "in") {
+    if (msg.mode !== mode) return finish("房間加密模式與邀請不符");
     validating = false;
     me = msg.id;
     resume = msg.resume;
@@ -783,6 +816,7 @@ async function receive(s, msg) {
         latest === msg.rev &&
         s.readyState === 1 &&
         s.send(JSON.stringify({ ...m, rev: msg.rev })),
+      mode,
     );
     if (stopped || s !== socket || s.readyState !== 1) return;
     mls = next;
@@ -860,6 +894,9 @@ async function receive(s, msg) {
     clearTimeout(changing);
     retry = 0;
     show("");
+    showEncryption(
+      mode === "pqc" && rosterIds.length === 1 ? "waiting" : "ready",
+    );
     if (!validating) $("chat").hidden = false;
     $("send").disabled = false;
     refreshErase();

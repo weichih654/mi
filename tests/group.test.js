@@ -100,3 +100,51 @@ test("membership change separates past and future even with the same invitation"
   await assert.rejects(all.members.b.receive(next));
   assert.equal(await after.members.c.receive(next), "after");
 });
+
+test("PQC uses the hybrid suite at full capacity", async () => {
+  const { decode, mlsMessageDecoder } = await import("ts-mls");
+  const ids = Array.from({ length: 20 }, (_, i) =>
+    i.toString(16).padStart(32, "0"),
+  );
+  const secret = crypto.getRandomValues(new Uint8Array(32));
+  const frames = [];
+  const clients = await Promise.all(
+    ids.map((id) =>
+      group(
+        secret,
+        "r".repeat(32),
+        "v".repeat(32),
+        ids,
+        id,
+        (msg) => frames.push({ ...msg, from: id }),
+        "pqc",
+      ),
+    ),
+  );
+  assert.equal(
+    decode(
+      mlsMessageDecoder,
+      Uint8Array.from(atob(frames[0].body), (c) => c.charCodeAt(0)),
+    ).keyPackage.cipherSuite,
+    0xf00d,
+  );
+  assert.ok(frames.every(({ body }) => body.length <= 4096));
+  async function deliver() {
+    const batch = frames.splice(0);
+    return Promise.all(
+      clients.map(async (client, i) => {
+        let value;
+        for (const msg of batch)
+          if (msg.from !== ids[i]) value = await client.receive(msg);
+        return value;
+      }),
+    );
+  }
+  await deliver();
+  assert.equal(frames[0].t, "welcome");
+  assert.ok(frames[0].body.length > 60000 && frames[0].body.length <= 90000);
+  await deliver();
+  assert.ok(clients.every((c) => c.ready));
+  await clients[0].write("hello");
+  assert.equal((await deliver()).at(-1), "hello");
+});

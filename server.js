@@ -59,7 +59,7 @@ export function serve(port = 8080, now = Date.now) {
     );
     res.end(readFileSync("public/" + file));
   });
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 65536 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 98304 });
   server.on("upgrade", (req, s, head) => {
     const origin = process.env.ORIGIN || "http://" + req.headers.host;
     if (
@@ -133,6 +133,8 @@ export function serve(port = 8080, now = Date.now) {
   async function admit(c, ip, m) {
     if (typeof m.proof !== "string" || !/^[a-f0-9]{64}$/.test(m.proof))
       return c.close(4003);
+    const { mode = "standard" } = m;
+    if (mode !== "standard" && mode !== "pqc") return c.close(4003);
 
     let room;
     let active;
@@ -166,6 +168,7 @@ export function serve(port = 8080, now = Date.now) {
         clients: new Set(),
         departures: new Map(),
         minutes,
+        mode,
         password: verifier,
         resetUsed: false,
         until: now() + minutes * 60000,
@@ -176,6 +179,7 @@ export function serve(port = 8080, now = Date.now) {
       room = rooms.get(m.room);
       if (!room || expired(room) || room.proof !== m.proof)
         return c.close(4000);
+      if (room.mode !== mode) return c.close(4003);
       expireDepartures(room, now());
       if (typeof m.resume === "string") {
         active = [...room.clients].find((member) => member.resume === m.resume);
@@ -217,6 +221,7 @@ export function serve(port = 8080, now = Date.now) {
       t: "in",
       id: c.id,
       room: room.id,
+      mode: room.mode,
       resume: c.resume,
       retained: [
         ...[...room.clients].map((member) => member.id),
@@ -264,6 +269,8 @@ export function serve(port = 8080, now = Date.now) {
         return c.close(4003);
       }
       if (!m || typeof m.t !== "string") return c.close(4003);
+      const pqcWelcome = r?.mode === "pqc" && m.t === "welcome";
+      if (raw.length > 65536 && !pqcWelcome) return c.close(4003);
       c.last = now();
       if (!r) {
         if (admitting) return;
@@ -298,7 +305,7 @@ export function serve(port = 8080, now = Date.now) {
       if (
         !["package", "welcome", "data"].includes(m.t) ||
         typeof m.body !== "string" ||
-        m.body.length > 60000
+        m.body.length > (pqcWelcome ? 90000 : 60000)
       )
         return c.close(4003);
       if (m.t === "package") {

@@ -4,6 +4,8 @@
 
 在首頁可選擇「設定入房密碼」。受邀者開啟完整連結後還需輸入密碼。請把密碼和連結分開分享。MI 使用此密碼控制入房資格，聊天內容仍使用原有的端對端加密。伺服器在 HTTPS 連線上驗證密碼，房間只在記憶體保留加鹽驗證值。
 
+首頁的「PQC Ready」會開啟安全說明。勾選「使用後量子金鑰交換」可建立 PQC 房。兩位或更多成員完成目前的金鑰交換後，聊天室會顯示「PQC 已啟用」。成員加入、離開或重連時會以同一模式換鑰。不支援的瀏覽器會收到提示。這個模式使用 X-Wing 與 AES-256-GCM，成員簽章使用 Ed25519。
+
 ## 信任與限制
 
 - 使用新版支援 X25519 及 Ed25519 的瀏覽器。內網 Caddy 簽發 IP 憑證。透過可信任的管道取得、核對公開 CA 憑證，依組織規範設定信任。信任根憑證會授予該 CA 簽發網站憑證的能力。不要略過憑證警告。此工作區的公開憑證在 .local/mi-ca.crt，不進 Git。
@@ -14,6 +16,8 @@
 ## 本機開發
 
 使用 Node.js 24 及 Chrome。先執行 npm ci、npm run build、npm test。以 node server.js 啟動，在 http://localhost:8080 開啟。另一個終端執行 npm run e2e。測試用 Playwright 瀏覽器會忽略內部憑證錯誤，需另行驗證 TLS。
+
+以 `npm run e2e:pqc` 測試 PQC 入房、狀態和換鑰。安裝 Playwright 的 Firefox 或 WebKit 後，可用 `ENGINE=firefox` 或 `ENGINE=webkit` 跑同一套測試。
 
 ## 112 部署
 
